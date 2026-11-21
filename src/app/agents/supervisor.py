@@ -29,6 +29,7 @@ from typing import Any
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.agents.nodes.generate import normalize_thinkings
+from app.agents.sources import sources_from_lore
 from app.core import clock
 from app.llm.base import LLMProvider
 from app.observability.trace import (
@@ -185,6 +186,7 @@ class Supervisor:
         transcript: list[tuple[GroupMember, list[str]]],
         *,
         last_user_at: str | None = None,
+        reply_max_messages: int = 0,
     ) -> dict:
         # V3 M1：群聊用户消息同样带 at；last_user_at 为上一条用户发言时间
         messages: list[Any] = [
@@ -204,7 +206,7 @@ class Supervisor:
             "background": member.background,
             "last_user_at": last_user_at or "",
             "idle_scope": "",  # 显式置空，避免上一次闲聊残留标记污染正常轮
-            "reply_max_messages": 0,  # 正常轮用图默认上限
+            "reply_max_messages": reply_max_messages,  # P1-2：每群条数上限
             "allowed_skills": list(member.allowed_skills),  # V2.2 工具白名单（契约 §2.4）
             # 工具状态逐轮重置（checkpointer 会跨轮保留，详见 ChatService._state_in）
             "tool_rounds": 0,
@@ -253,6 +255,7 @@ class Supervisor:
         parent_trace_id: str | None = None,
         turn: int | None = None,
         last_user_at: str | None = None,
+        reply_max_messages: int = 0,
     ) -> AsyncIterator[tuple[str, dict]]:
         """产出一轮的事件：`speaker` → (`token` / `message_break`)* → `turn_done`（每个发言人一组）。
 
@@ -334,6 +337,7 @@ class Supervisor:
 
                     replies: list[str] = []
                     thinkings: list[str] = []
+                    recalled: list[dict] = []
                     reply = ""
                     graph = self._graph(nxt)
                     self._reset_tools()  # 每个角色每轮独立请求作用域
@@ -344,6 +348,7 @@ class Supervisor:
                             user_message,
                             transcript,
                             last_user_at=last_user_at,
+                            reply_max_messages=reply_max_messages,
                         ),
                         config={"configurable": {"thread_id": f"g{group_session_id}:{nxt}"}},
                         stream_mode=["custom", "values"],
@@ -366,6 +371,8 @@ class Supervisor:
                                 reply = str(chunk["reply"])
                             if chunk.get("thinkings") is not None:
                                 thinkings = [str(t) for t in chunk["thinkings"]]
+                            if chunk.get("recalled_lore") is not None:
+                                recalled = list(chunk["recalled_lore"])
 
                     if not replies:
                         replies = [reply]
@@ -378,6 +385,7 @@ class Supervisor:
                         "replies": replies,
                         "reply": "\n".join(replies),
                         "thinkings": normalize_thinkings(thinkings, len(replies)),
+                        "sources": sources_from_lore(recalled),
                     }
                 except BaseException as exc:
                     if not finished:

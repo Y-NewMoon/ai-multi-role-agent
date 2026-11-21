@@ -1643,3 +1643,306 @@ body {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* ===== P0-4 会诊结论（仅前端编排） ===== */
+.advisor-select {
+  height: 30px;
+  max-width: 132px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--panel-2);
+  color: var(--text-dim);
+  font-size: 12.5px;
+}
+
+.chat-conclude-btn {
+  padding: 7px 13px;
+  border-radius: 9px;
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.chat-conclude-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.conclusion-card {
+  margin: 0 18px 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-md);
+  background: linear-gradient(180deg, rgba(217, 180, 106, 0.08), rgba(217, 180, 106, 0.02));
+  max-height: 38vh;
+  overflow-y: auto;
+}
+.conclusion-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.conclusion-title {
+  color: var(--accent-strong);
+  font-size: 14px;
+  font-weight: 700;
+}
+.conclusion-sub {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.conclusion-body {
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+}
+
+/* ===== P0-6 入口免责声明（构造样例） ===== */
+.disclaimer-bar {
+  padding: 7px 18px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(217, 180, 106, 0.06);
+  color: var(--text-dim);
+  font-size: 11.5px;
+  line-height: 1.5;
+  text-align: center;
+}
+@media (max-width: 720px) {
+  .disclaimer-bar {
+    text-align: left;
+    padding: 7px 12px;
+  }
+}
+
+/* ===== P0-6 最小隐藏：演示时不出现后台入口与群管理按钮 ===== */
+.demo-hidden {
+  display: none !important;
+}
+
+/* 结论卡来源汇总 */
+.conclusion-sources {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--accent-line);
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+/* ===== P1-4 来源标签 ===== */
+.sources-bar {
+  margin: 0 18px 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px dashed var(--border-strong);
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.msg-sources {
+  margin-top: 4px;
+  padding-left: 46px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* ===== P1-1 消费者薄壳 ===== */
+.consult-page {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 28px 22px 60px;
+}
+.consult-hero {
+  padding: 8px 0 18px;
+}
+.consult-kicker {
+  margin: 0 0 8px;
+  color: var(--accent-strong);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+.consult-hero h1 {
+  margin: 0 0 10px;
+  color: var(--text);
+  font-size: 30px;
+  line-height: 1.25;
+}
+.consult-sub {
+  margin: 0;
+  max-width: 720px;
+  color: var(--text-dim);
+  font-size: 14px;
+  line-height: 1.7;
+}
+.consult-steps {
+  display: flex;
+  gap: 10px;
+  margin: 18px 0 22px;
+  padding: 0;
+  list-style: none;
+}
+.consult-steps li {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.consult-steps li.active {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.direction-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.direction-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--panel);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.15s;
+}
+.direction-card:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+.direction-card.active {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+.direction-emoji {
+  font-size: 24px;
+}
+.direction-title {
+  font-size: 17px;
+  font-weight: 700;
+}
+.direction-summary {
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.consult-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+.consult-primary {
+  padding: 10px 18px;
+  border: 1px solid var(--accent-line);
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.consult-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.consult-back {
+  margin-bottom: 12px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.expert-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.expert-card {
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--panel);
+}
+.expert-card.group-card {
+  border-style: dashed;
+}
+.expert-card-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.expert-avatar {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 700;
+}
+.expert-card-head h2 {
+  margin: 0 0 3px;
+  font-size: 17px;
+}
+.expert-card-head p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.expert-meta {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 14px;
+}
+.expert-meta dt {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.expert-meta dd {
+  margin: 3px 0 0;
+  color: var(--text-dim);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+.expert-disclaimer {
+  margin: 0 0 14px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(217, 180, 106, 0.06);
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+.consumer-layout {
+  display: block;
+}
+.consumer-layout .chat {
+  max-width: 920px;
+  margin: 0 auto;
+}
+@media (max-width: 760px) {
+  .direction-grid,
+  .expert-cards {
+    grid-template-columns: 1fr;
+  }
+  .consult-hero h1 {
+    font-size: 24px;
+  }
+}

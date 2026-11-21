@@ -17,11 +17,13 @@ import {
   type Agent,
   type Reminder,
   type Session,
+  type Source,
 } from '../api/client'
 import AgentList from '../components/AgentList'
 import InputBox from '../components/InputBox'
 import MessageList from '../components/MessageList'
 import SkillBadges from '../components/SkillBadges'
+import { isDemoAgent } from '../constants/demo'
 import { formatDate, formatDateTime } from '../lib/format'
 
 export interface ChatMessage {
@@ -48,12 +50,21 @@ const REMINDER_STATUS_LABEL: Record<string, string> = {
  * - 工具白名单徽标；
  * - 私聊提醒 HITL 抽屉（pending → 用户确认 → active）。
  */
-export default function ChatPage() {
+interface Props {
+  /** P1-1：消费者流程从专家卡进入时，直接选中该专家。 */
+  initialAgentId?: number | null
+  /** P1-1：消费者流程不显示调试侧栏。 */
+  hideSidebar?: boolean
+}
+
+export default function ChatPage({ initialAgentId = null, hideSidebar = false }: Props) {
   const [agents, setAgents] = useState<Agent[]>([])
   const [activeAgentId, setActiveAgentId] = useState<number | null>(null)
   const [sessions, setSessions] = useState<Session[]>([])
   const [activeSessionId, setActiveSessionId] = useState<number | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
+  /** P1-4：最近一轮回复引用的世界书来源。 */
+  const [sources, setSources] = useState<Source[]>([])
   const [streaming, setStreaming] = useState(false)
   const [loading, setLoading] = useState(true)
   const [threadLoading, setThreadLoading] = useState(false)
@@ -83,7 +94,10 @@ export default function ChatPage() {
     listAgents()
       .then((list) => {
         setAgents(list)
-        setActiveAgentId(list.length > 0 ? list[0].id : null)
+        const visible = list.filter((a) => isDemoAgent(a.name))
+        const preferred =
+          initialAgentId === null ? undefined : visible.find((a) => a.id === initialAgentId)
+        setActiveAgentId(preferred?.id ?? visible[0]?.id ?? null)
       })
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false))
@@ -352,6 +366,7 @@ export default function ChatPage() {
         onToken: (token) => appendAssistant(token),
         onBreak: () => pushAssistant(),
         onDone: (payload) => {
+          setSources(payload.sources ?? [])
           setMessages((prev) => {
             // 回填本轮各条消息的真实 id：先定位刚发出的用户占位，再顺序回填其后各 assistant 气泡
             const next = prev.map((m) => ({ ...m }))
@@ -407,6 +422,7 @@ export default function ChatPage() {
         onToken: (token) => appendAssistant(token),
         onBreak: () => pushAssistant(true),
         onDone: (payload) => {
+          setSources(payload.sources ?? [])
           setMessages((prev) => {
             // 闲聊无用户消息：把末尾连续的「未落库 assistant 占位」直接替换为落库后的真实回复
             let start = prev.length
@@ -515,7 +531,8 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="layout">
+    <div className={hideSidebar ? 'layout consumer-layout' : 'layout'}>
+      {!hideSidebar && (
       <aside className="sidebar">
         <div className="side-title">角色</div>
         {loading ? (
@@ -659,6 +676,7 @@ export default function ChatPage() {
           </>
         )}
       </aside>
+      )}
 
       <main className="chat">
         <header className="chat-header">
@@ -673,12 +691,16 @@ export default function ChatPage() {
               {activeAgent.background ?? '（无背景设定）'}
             </span>
           )}
-          {activeAgent && <SkillBadges skills={activeAgent.allowed_skills} />}
+          {activeAgent && (
+            <div className="demo-hidden">
+              <SkillBadges skills={activeAgent.allowed_skills} />
+            </div>
+          )}
           {activeAgent && (
             <div className="chat-actions">
               <button
                 type="button"
-                className={reminderOpen ? 'chat-idle-btn active' : 'chat-idle-btn'}
+                className={reminderOpen ? 'chat-idle-btn active demo-hidden' : 'chat-idle-btn demo-hidden'}
                 disabled={streaming || activeSessionId === null}
                 title={
                   activeSessionId === null
@@ -692,7 +714,7 @@ export default function ChatPage() {
               </button>
               <button
                 type="button"
-                className="chat-idle-btn"
+                className="chat-idle-btn demo-hidden"
                 disabled={streaming}
                 title="让角色主动找你聊几句（可反复点击）"
                 onClick={() => void handleIdle()}
@@ -701,7 +723,7 @@ export default function ChatPage() {
               </button>
               <button
                 type="button"
-                className="chat-clear-btn"
+                className="chat-clear-btn demo-hidden"
                 disabled={streaming || activeSessionId === null}
                 title="清空本会话的全部自主闲聊消息与相关记忆"
                 onClick={() => void handleClearIdle()}
@@ -725,6 +747,12 @@ export default function ChatPage() {
             avatar={activeAgent?.avatar ?? null}
             onRecall={handleRecall}
           />
+        )}
+
+        {sources.length > 0 && (
+          <div className="sources-bar" title="本轮回复引用的世界书章节">
+            来源：{sources.map((s) => s.header_path || s.source_ref).join(' · ')}
+          </div>
         )}
 
         {error !== null && <div className="error-bar">{error}</div>}

@@ -43,6 +43,12 @@ export interface GroupMessageRecord {
   created_at: string
 }
 
+export interface Source {
+  source_ref: string
+  header_path: string
+  agent_id?: number
+}
+
 export interface DonePayload {
   session_id: number
   agent_id: number
@@ -50,6 +56,8 @@ export interface DonePayload {
   /** M5：本轮角色连发的消息条（1~N 条），按顺序对应界面上的多个气泡。 */
   replies: { content: string; message_id: number; thinking?: string | null }[]
   user_message_id: number
+  /** P1-4：本轮注入的世界书来源（去重）。 */
+  sources?: Source[]
   /** 是否为自主闲聊轮（无用户消息）。 */
   idle?: boolean
 }
@@ -58,6 +66,8 @@ export interface Group {
   id: number
   name: string
   agent_ids: number[]
+  max_turns: number
+  reply_max_messages: number
   created_at: string
 }
 
@@ -75,6 +85,7 @@ export interface GroupTurnDonePayload {
   agent_id: number
   replies: string[]
   reply: string
+  sources?: Source[]
 }
 
 export interface GroupDonePayload {
@@ -88,7 +99,11 @@ export interface GroupDonePayload {
     content: string
     /** 该条发言的「内心独白」（思考链）；无则为 null。 */
     thinking?: string | null
+    /** P1-4：该条发言引用的世界书来源。 */
+    sources?: Source[]
   }[]
+  /** P1-4：本轮全部来源汇总。 */
+  sources?: Source[]
   /** 是否为自主闲聊轮（无用户消息）。 */
   idle?: boolean
 }
@@ -351,12 +366,45 @@ export async function recallGroupMessage(groupId: number, messageId: number): Pr
   return body.removed_message_ids
 }
 
-export async function createGroup(name: string, agentIds: number[]): Promise<Group> {
+export async function createGroup(
+  name: string,
+  agentIds: number[],
+  settings?: { max_turns?: number; reply_max_messages?: number },
+): Promise<Group> {
   return request<Group>(
     await fetch(`${BASE}/groups`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, agent_ids: agentIds }),
+      body: JSON.stringify({
+        name,
+        agent_ids: agentIds,
+        ...(settings?.max_turns !== undefined ? { max_turns: settings.max_turns } : {}),
+        ...(settings?.reply_max_messages !== undefined
+          ? { reply_max_messages: settings.reply_max_messages }
+          : {}),
+      }),
+    }),
+  )
+}
+
+export interface GroupSummary {
+  session_id: number
+  message_id: number
+  conclusion: string
+  sections: Record<string, string>
+  sources: Source[]
+}
+
+/** P1-3：后端自动汇总最近一轮会诊（非流式）。 */
+export async function summarizeGroup(
+  groupId: number,
+  advisorAgentId: number,
+): Promise<GroupSummary> {
+  return request<GroupSummary>(
+    await fetch(`${BASE}/groups/${groupId}/summary`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ advisor_agent_id: advisorAgentId }),
     }),
   )
 }

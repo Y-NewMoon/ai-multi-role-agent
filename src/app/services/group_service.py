@@ -90,7 +90,11 @@ class GroupService:
             if missing:
                 raise NotFoundError(f"角色不存在：{missing}")
 
-            group = GroupSession(name=data.name)
+            group = GroupSession(
+                name=data.name,
+                max_turns=data.max_turns,
+                reply_max_messages=data.reply_max_messages,
+            )
             db.add(group)
             await db.flush()
             for agent_id in agent_ids:
@@ -110,6 +114,16 @@ class GroupService:
             if group is None:
                 raise NotFoundError(f"群 {group_session_id} 不存在")
             return group
+
+    async def member_names(self, group_session_id: int) -> dict[int, str]:
+        """群成员 id → 名称（P1-3 总结时给发言加【角色名】前缀）。"""
+        async with self._session_factory() as db:
+            rows = await db.execute(
+                select(GroupMemberRow.agent_id, Agent.name)
+                .join(Agent, Agent.id == GroupMemberRow.agent_id)
+                .where(GroupMemberRow.group_session_id == group_session_id)
+            )
+            return {int(agent_id): str(name) for agent_id, name in rows.all()}
 
     async def list_messages(self, group_session_id: int) -> list[GroupMessage]:
         """按时间序返回该群的历史消息快照（历史回显）。"""
@@ -362,21 +376,24 @@ class GroupService:
             await self._fanout(context, message, role="user", speaker_agent_id=None)
 
             # 2) 调度各角色发言（串行）；每个角色的公屏回复落快照 + 扇出给其余成员
+            group = await self.get(group_session_id)  # P1-2：取每群轮数/条数
             supervisor = Supervisor(
                 llm=self._llm,
                 graph_factory=self._graph_factory,
                 members=context.members,
-                max_turns=self._max_turns,
+                max_turns=group.max_turns or self._max_turns,
                 tool_executor=self._tool_executor,
             )
             order: list[int] = []
             replies: list[dict] = []
+            all_sources: list[dict] = []
             async for event, data in supervisor.run(
                 group_session_id=group_session_id,
                 user_message=message,
                 parent_trace_id=parent_trace_id,
                 turn=turn,
                 last_user_at=last_user_at,
+                reply_max_messages=group.reply_max_messages,
             ):
                 if event == "turn_done":
                     agent_id = int(data["agent_id"])
@@ -408,8 +425,14 @@ class GroupService:
                                 "message_id": reply_id,
                                 "content": part,
                                 "thinking": thinkings[i] or None,
+                                "sources": data.get("sources") or [],
                             }
                         )
+                        for source in data.get("sources") or []:
+                            entry = dict(source)
+                            entry["agent_id"] = agent_id
+                            if entry not in all_sources:
+                                all_sources.append(entry)
                     order.append(agent_id)
                 yield event, data
 
@@ -419,6 +442,7 @@ class GroupService:
                 "message_id": user_msg_id,
                 "order": order,
                 "replies": replies,
+                "sources": all_sources,
             }
 
     async def _last_speaker(self, group_session_id: int) -> int | None:

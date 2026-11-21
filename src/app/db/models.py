@@ -87,6 +87,12 @@ class GroupSession(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
+    # P1-2：每群轮数（一轮最多几位发言）与每位发言人最多几条消息。
+    # 默认沿用旧行为（10 / 3），消费者预设会诊显式写 3 / 1。
+    max_turns: Mapped[int] = mapped_column(Integer, nullable=False, server_default="10")
+    reply_max_messages: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="3"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

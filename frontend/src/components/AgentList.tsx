@@ -1,4 +1,5 @@
 import type { Agent } from '../api/client'
+import { isDemoAgent } from '../constants/demo'
 import SkillBadges from './SkillBadges'
 
 interface Props {
@@ -14,13 +15,14 @@ function isImageAvatar(avatar: string | null): avatar is string {
 }
 
 export default function AgentList({ agents, activeId, disabled, onSelect }: Props) {
-  if (agents.length === 0) {
+  const visible = agents.filter((agent) => isDemoAgent(agent.name))
+  if (visible.length === 0) {
     return <p className="hint">暂无角色，请到「角色管理」新建。</p>
   }
 
   return (
     <ul className="agent-list">
-      {agents.map((agent) => (
+      {visible.map((agent) => (
         <li key={agent.id}>
           <button
             type="button"
@@ -35,7 +37,9 @@ export default function AgentList({ agents, activeId, disabled, onSelect }: Prop
             )}
             <span className="agent-text">
               <span className="agent-name">{agent.name}</span>
-              <SkillBadges skills={agent.allowed_skills} />
+              <span className="demo-hidden">
+                <SkillBadges skills={agent.allowed_skills} />
+              </span>
             </span>
           </button>
         </li>

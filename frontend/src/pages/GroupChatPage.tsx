@@ -11,8 +11,10 @@ import {
   removeGroupMember,
   streamGroupChat,
   streamGroupIdle,
+  summarizeGroup,
   type Agent,
   type Group,
+  type Source,
 } from '../api/client'
 import InputBox from '../components/InputBox'
 
@@ -30,6 +32,8 @@ interface GroupMessage {
   isIdle: boolean
   /** 该发言角色的「内心独白」（思考链）；无则不显示「思考」按钮。 */
   thinking?: string | null
+  /** P1-4：该条发言引用的世界书来源。 */
+  sources?: Source[]
 }
 
 const MAX_MEMBERS = 8 // 与后端 group_max_members 一致
@@ -39,7 +43,12 @@ function isImageAvatar(avatar: string | null): avatar is string {
   return avatar !== null && (avatar.startsWith('/') || avatar.startsWith('http'))
 }
 
-export default function GroupChatPage() {
+interface Props {
+  /** P1-1/P1-2：消费者流程隐藏调试侧栏，并自动进入三专家会诊预设。 */
+  consumerMode?: boolean
+}
+
+export default function GroupChatPage({ consumerMode = false }: Props) {
   const [agents, setAgents] = useState<Agent[]>([])
   const [groups, setGroups] = useState<Group[]>([])
   const [activeId, setActiveId] = useState<number | null>(null)
@@ -49,6 +58,14 @@ export default function GroupChatPage() {
   const [error, setError] = useState<string | null>(null)
   // 「思考」展开状态：按本地消息 key 记录（默认全部收起，点按钮才出现）。
   const [openThinks, setOpenThinks] = useState<Set<number>>(new Set())
+
+  // 会诊结论：主顾问选择 + 流式结论文本（P0-4，仅前端编排，不改后端）
+  const [advisorId, setAdvisorId] = useState<number | null>(null)
+  const [conclusion, setConclusion] = useState('')
+  /** P1-4：结论卡底部的资料依据（章节标签），来自后端 summary 的 sources。 */
+  const [conclusionLore, setConclusionLore] = useState<Source[]>([])
+  const [concluding, setConcluding] = useState(false)
+  /** 主顾问会话缓存：key = `${groupId}:${advisorId}`，同一组合只创建一次（后续复用）。 */
 
   // 新建群聊表单
   const [creating, setCreating] = useState(false)
@@ -64,14 +81,35 @@ export default function GroupChatPage() {
 
   useEffect(() => {
     Promise.all([listAgents(), listGroups()])
-      .then(([agentList, groupList]) => {
+      .then(async ([agentList, groupList]) => {
         setAgents(agentList)
         setGroups(groupList)
-        setActiveId(groupList.length > 0 ? groupList[0].id : null)
+        if (!consumerMode) {
+          setActiveId(groupList.length > 0 ? groupList[0].id : null)
+          return
+        }
+        // P1-2 预设：消费者入口直接进入三专家会诊；没有就按 3 轮 / 每人 1 条创建。
+        const preset = groupList.find((g) => g.name.includes('会诊'))
+        if (preset !== undefined) {
+          setActiveId(preset.id)
+          return
+        }
+        const names = ['体育类专家', '文化类主顾问', '批次政策专家']
+        const ids = names
+          .map((name) => agentList.find((a) => a.name === name)?.id)
+          .filter((id): id is number => id !== undefined)
+        if (ids.length === 3) {
+          const created = await createGroup('体育+文化+批次会诊（构造样例）', ids, {
+            max_turns: 3,
+            reply_max_messages: 1,
+          })
+          setGroups([created])
+          setActiveId(created.id)
+        }
       })
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false))
-  }, [])
+  }, [consumerMode])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'end' })
@@ -86,6 +124,7 @@ export default function GroupChatPage() {
     const groupId = activeId
     let cancelled = false
     setOpenThinks(new Set()) // 切换群聊时重置「思考」展开状态
+    setConclusion('')
     ;(async () => {
       try {
         const records = await listGroupMessages(groupId)
@@ -117,6 +156,28 @@ export default function GroupChatPage() {
     [groups, activeId],
   )
 
+  /** 默认主顾问：体育场景优先体育类专家，其余优先文化类主顾问。 */
+  useEffect(() => {
+    const members = activeGroup?.agent_ids ?? []
+    if (members.length === 0) {
+      setAdvisorId(null)
+      return
+    }
+    setAdvisorId((prev) => {
+      if (prev !== null && members.includes(prev)) return prev
+      const named = members.map((id) => ({ id, name: nameOf(id) }))
+      if ((activeGroup?.name ?? '').includes('体育')) {
+        const sport = named.find((m) => m.name.includes('体育'))
+        if (sport !== undefined) return sport.id
+      }
+      const culture = named.find((m) => m.name.includes('文化'))
+      return culture?.id ?? members[0]
+    })
+  }, [activeGroup, agents])
+
+  /** 任一流式任务进行中都算忙：群聊回复与结论生成互斥，避免并发两条流。 */
+  const busy = streaming || concluding
+
   function nameOf(agentId: number): string {
     return agents.find((a) => a.id === agentId)?.name ?? `角色#${agentId}`
   }
@@ -127,9 +188,10 @@ export default function GroupChatPage() {
   }
 
   function selectGroup(id: number) {
-    if (streaming || id === activeId) return
+    if (busy || id === activeId) return
     setActiveId(id)
     setMessages([]) // 立即清空，历史随后由 effect 从后端拉取
+    setConclusion('')
     setError(null)
   }
 
@@ -152,7 +214,7 @@ export default function GroupChatPage() {
 
   async function handleCreate() {
     const name = groupName.trim()
-    if (name === '' || picked.length === 0) return
+    if (busy || name === '' || picked.length === 0) return
     setError(null)
     try {
       const group = await createGroup(name, picked)
@@ -218,13 +280,19 @@ export default function GroupChatPage() {
           },
         ])
       },
-      onTurnDone: (p: { replies: string[] }) => {
+      onTurnDone: (p: { replies: string[]; sources?: Source[] }) => {
         // 兜底：若本轮未收到任何 token，则以 turn_done 的完整回复收尾
         const id = currentIdRef.current
         if (id < 0) return
         setMessages((prev) =>
           prev.map((m) =>
-            m.id === id && m.content === '' ? { ...m, content: p.replies.join('\n') } : m,
+            m.id === id
+              ? {
+                  ...m,
+                  content: m.content === '' ? p.replies.join('\n') : m.content,
+                  sources: p.sources ?? m.sources,
+                }
+              : m,
           ),
         )
       },
@@ -235,6 +303,7 @@ export default function GroupChatPage() {
           message_id: number
           content: string
           thinking?: string | null
+          sources?: Source[]
         }[]
       }) => {
         // 按落库顺序逐条回填本轮各气泡的真实 id 与最终内容，供撤回使用。
@@ -255,6 +324,7 @@ export default function GroupChatPage() {
                 speakerId: r.agent_id,
                 speakerName: nameOf(r.agent_id),
                 thinking: r.thinking,
+                sources: r.sources,
               }
             }
             return m
@@ -268,9 +338,10 @@ export default function GroupChatPage() {
   }
 
   async function handleSend(text: string) {
-    if (activeId === null || streaming) return
+    if (activeId === null || busy) return
     const groupId = activeId
     setError(null)
+    setConclusion('')
     setStreaming(true)
 
     const uid = ++seqRef.current
@@ -301,9 +372,10 @@ export default function GroupChatPage() {
 
   /** 触发一次群聊自主闲聊：角色之间互相搭话（无用户消息）。可反复点击。 */
   async function handleIdle() {
-    if (activeId === null || streaming) return
+    if (activeId === null || busy) return
     const groupId = activeId
     setError(null)
+    setConclusion('')
     setStreaming(true)
     currentIdRef.current = -1
     try {
@@ -318,7 +390,7 @@ export default function GroupChatPage() {
 
   /** 清空该群的全部自主闲聊消息（含写入各角色记忆的部分）。 */
   async function handleClearIdle() {
-    if (activeId === null || streaming) return
+    if (activeId === null || busy) return
     const groupId = activeId
     setError(null)
     try {
@@ -338,7 +410,7 @@ export default function GroupChatPage() {
 
   /** 撤回一条群聊用户消息：后端连带删除本轮全部角色回复与相关记忆，前端同步移除气泡。 */
   async function handleRecall(message: GroupMessage) {
-    if (activeId === null || streaming) return
+    if (activeId === null || busy) return
     if (message.role !== 'user' || message.dbId === null) return
     const groupId = activeId
     setError(null)
@@ -353,7 +425,7 @@ export default function GroupChatPage() {
 
   /** 删除当前群聊：连同该群全部消息与各角色在群里的记忆一并清理。 */
   async function handleDeleteGroup() {
-    if (activeId === null || streaming) return
+    if (activeId === null || busy) return
     const groupId = activeId
     if (!window.confirm(`确定删除群聊「${activeGroup?.name ?? ''}」吗？该群消息与角色在群里的记忆都会被清除。`))
       return
@@ -371,7 +443,7 @@ export default function GroupChatPage() {
 
   /** 把一个角色移出群聊；若移出后群内已无成员，后端会连同该群一并删除。 */
   async function handleRemoveMember(agentId: number) {
-    if (activeId === null || streaming) return
+    if (activeId === null || busy) return
     const groupId = activeId
     if (!window.confirm(`确定把「${nameOf(agentId)}」移出群聊吗？`)) return
     setError(null)
@@ -393,8 +465,65 @@ export default function GroupChatPage() {
     }
   }
 
+  /** 最近一轮（最后一条用户消息 + 其后专家发言）的起点；-1 表示还没有用户消息。 */
+  const lastUserIndex = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === 'user') return i
+    }
+    return -1
+  }, [messages])
+
+  const canConclude =
+    activeId !== null &&
+    advisorId !== null &&
+    lastUserIndex >= 0 &&
+    messages.slice(lastUserIndex + 1).some((m) => m.role === 'assistant' && m.content !== '') &&
+    !streaming &&
+    !concluding
+
+  /** 本轮实际发言的专家，用于结论卡底部的来源汇总。 */
+  const conclusionSources = useMemo(() => {
+    const names = messages
+      .slice(lastUserIndex + 1)
+      .filter((m) => m.role === 'assistant' && m.content.trim() !== '')
+      .map((m) => m.speakerName)
+    return [...new Set(names)]
+  }, [messages, lastUserIndex])
+
+  /** P1-4：结论卡下方展示 1–3 个去重后的资料章节，保证可追溯。 */
+  const conclusionLoreLabels = useMemo(() => {
+    const seen = new Set<string>()
+    const labels: string[] = []
+    for (const source of conclusionLore) {
+      if (seen.has(source.source_ref)) continue
+      seen.add(source.source_ref)
+      labels.push(source.header_path || source.source_ref)
+      if (labels.length >= 3) break
+    }
+    return labels
+  }, [conclusionLore])
+
+  /** P1-3：后端统一汇总最近一轮会诊，前端只负责展示与来源汇总。 */
+  async function handleGenerateConclusion() {
+    if (activeId === null || advisorId === null || !canConclude) return
+    setError(null)
+    setConclusion('')
+    setConclusionLore([])
+    setConcluding(true)
+    try {
+      const result = await summarizeGroup(activeId, advisorId)
+      setConclusion(result.conclusion)
+      setConclusionLore(result.sources ?? [])
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setConcluding(false)
+    }
+  }
+
   return (
-    <div className="layout">
+    <div className={consumerMode ? 'layout consumer-layout' : 'layout'}>
+      {!consumerMode && (
       <aside className="sidebar">
         <div className="side-title">会话</div>
 
@@ -449,8 +578,8 @@ export default function GroupChatPage() {
           <>
             <button
               type="button"
-              className="new-group-btn"
-              disabled={streaming}
+              className="new-group-btn demo-hidden"
+              disabled={busy}
               onClick={() => setCreating(true)}
             >
               ＋ 新建群聊
@@ -466,7 +595,7 @@ export default function GroupChatPage() {
                     <button
                       type="button"
                       className={g.id === activeId ? 'agent-item active' : 'agent-item'}
-                      disabled={streaming}
+                      disabled={busy}
                       onClick={() => selectGroup(g.id)}
                     >
                       <span className="agent-avatar">群</span>
@@ -479,6 +608,7 @@ export default function GroupChatPage() {
           </>
         )}
       </aside>
+      )}
 
       <main className="chat">
         <header className="chat-header">
@@ -491,7 +621,7 @@ export default function GroupChatPage() {
                   <button
                     type="button"
                     className="chat-member-remove"
-                    disabled={streaming}
+                    disabled={busy}
                     title={`把「${nameOf(aid)}」移出群聊`}
                     onClick={() => handleRemoveMember(aid)}
                   >
@@ -503,10 +633,37 @@ export default function GroupChatPage() {
           )}
           {activeGroup && (
             <div className="chat-actions">
+              <select
+                className="advisor-select"
+                aria-label="会诊主顾问"
+                title="选择负责汇总会诊结论的主顾问"
+                value={advisorId ?? ''}
+                disabled={busy}
+                onChange={(e) => setAdvisorId(Number(e.target.value))}
+              >
+                {activeGroup.agent_ids.map((aid) => (
+                  <option key={aid} value={aid}>
+                    {nameOf(aid)}
+                  </option>
+                ))}
+              </select>
               <button
                 type="button"
-                className="chat-idle-btn"
-                disabled={streaming}
+                className="chat-conclude-btn"
+                disabled={!canConclude}
+                title={
+                  canConclude
+                    ? '把本轮会诊记录交给主顾问汇总成结论'
+                    : '先发一个问题，等专家发言后再生成结论'
+                }
+                onClick={() => void handleGenerateConclusion()}
+              >
+                {concluding ? '生成中…' : '生成会诊结论'}
+              </button>
+              <button
+                type="button"
+                className="chat-idle-btn demo-hidden"
+                disabled={busy}
                 title="让群里的角色们自己聊几句（可反复点击）"
                 onClick={handleIdle}
               >
@@ -514,8 +671,8 @@ export default function GroupChatPage() {
               </button>
               <button
                 type="button"
-                className="chat-clear-btn"
-                disabled={streaming}
+                className="chat-clear-btn demo-hidden"
+                disabled={busy}
                 title="清空本群的全部自主闲聊消息与相关记忆"
                 onClick={handleClearIdle}
               >
@@ -523,8 +680,8 @@ export default function GroupChatPage() {
               </button>
               <button
                 type="button"
-                className="chat-clear-btn"
-                disabled={streaming}
+                className="chat-clear-btn demo-hidden"
+                disabled={busy}
                 title="删除本群聊（连同群内消息与角色在群里的记忆）"
                 onClick={handleDeleteGroup}
               >
@@ -581,6 +738,11 @@ export default function GroupChatPage() {
                   <div className="msg-bubble">
                     {m.content !== '' ? m.content : <span className="typing">正在输入…</span>}
                   </div>
+                  {m.role === 'assistant' && (m.sources?.length ?? 0) > 0 && (
+                    <div className="msg-sources" title="本条发言引用的世界书章节">
+                      来源：{m.sources!.map((s) => s.header_path || s.source_ref).join(' · ')}
+                    </div>
+                  )}
                   {m.role === 'assistant' && (m.thinking ?? '') !== '' && openThinks.has(m.id) && (
                     <div className="msg-think" title="角色这条发言的内心独白">
                       {m.thinking}
@@ -593,11 +755,37 @@ export default function GroupChatPage() {
           </div>
         )}
 
+        {(conclusion !== '' || concluding) && (
+          <div className="conclusion-card">
+            <div className="conclusion-head">
+              <span className="conclusion-title">会诊结论（构造样例）</span>
+              <span className="conclusion-sub">AI 生成 · 不承诺录取 · 以官方文件为准</span>
+            </div>
+            <div className="conclusion-body">
+              {conclusion !== '' ? conclusion : '正在汇总三位专家发言…'}
+            </div>
+            {conclusionSources.length > 0 && (
+              <div className="conclusion-sources">
+                来源：本轮会诊记录 · {conclusionSources.join(' / ')}
+              </div>
+            )}
+            {conclusionLoreLabels.length > 0 ? (
+              <div className="conclusion-sources" title="本次结论召回的世界书章节">
+                资料依据：{conclusionLoreLabels.join(' · ')}
+              </div>
+            ) : (
+              conclusion !== '' && (
+                <div className="conclusion-sources">资料依据：资料不足，请以官方文件为准</div>
+              )
+            )}
+          </div>
+        )}
+
         {error !== null && <div className="error-bar">{error}</div>}
 
         <InputBox
-          disabled={activeId === null || streaming}
-          streaming={streaming}
+          disabled={activeId === null || busy}
+          streaming={busy}
           onSend={handleSend}
         />
       </main>

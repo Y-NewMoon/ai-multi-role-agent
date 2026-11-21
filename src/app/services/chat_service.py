@@ -19,6 +19,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.agents.nodes.generate import normalize_thinkings
+from app.agents.sources import sources_from_lore
 from app.agents.thread_state import (
     remove_thread_message_by_id,
     remove_thread_messages,
@@ -398,6 +399,7 @@ class ChatService:
         reply_text = ""
         user_msg_id = 0
         reply_ids: list[int] = []
+        sources: list[dict[str, str]] = []
         input_message_id = str(uuid.uuid4())
         # V2.4：每轮一条 trace；首个 token 事件记录 first_token_ms，done 前收敛写入（§2.3）
         # R6：turn 在会话锁内计算（上一轮快照已落库），同会话并发才不会取到同一序号。
@@ -440,6 +442,8 @@ class ChatService:
                                 reply_text = str(chunk["reply"])
                             if chunk.get("thinkings") is not None:
                                 thinkings = [str(t) for t in chunk["thinkings"]]
+                            if chunk.get("recalled_lore") is not None:
+                                sources = sources_from_lore(chunk["recalled_lore"])
 
                     if not replies:
                         replies = [reply_text]
@@ -481,6 +485,7 @@ class ChatService:
                 for content, mid, th in zip(replies, reply_ids, thinkings, strict=False)
             ],
             "user_message_id": user_msg_id,
+            "sources": sources,
         }
 
     async def _discard_input(self, thread_id: str, message_id: str) -> None:

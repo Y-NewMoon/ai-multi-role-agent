@@ -9,12 +9,22 @@ import logging
 from fastapi import APIRouter, Depends, status
 from fastapi.responses import Response, StreamingResponse
 
-from app.api.deps import get_group_service
+from app.agents.consult_prompt import build_consult_prompt, parse_sections
+from app.api.deps import get_chat_service, get_group_service, get_session_service
 from app.core.errors import AppError
 from app.db.models import GroupSession
-from app.schemas.group import GroupChatRequest, GroupCreate, GroupMessageRead, GroupRead
-from app.schemas.session import RecallResult
+from app.schemas.group import (
+    GroupChatRequest,
+    GroupCreate,
+    GroupMessageRead,
+    GroupRead,
+    GroupSummaryRead,
+    GroupSummaryRequest,
+)
+from app.schemas.session import RecallResult, SessionCreate
+from app.services.chat_service import ChatService
 from app.services.group_service import GroupService
+from app.services.session_service import SessionService
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +46,8 @@ async def _to_read(service: GroupService, group: GroupSession) -> GroupRead:
         id=group.id,
         name=group.name,
         agent_ids=await service.member_ids(group.id),
+        max_turns=group.max_turns,
+        reply_max_messages=group.reply_max_messages,
         created_at=group.created_at,
     )
 
@@ -57,6 +69,61 @@ async def get_group(
     group_id: int, service: GroupService = Depends(get_group_service)
 ) -> GroupRead:
     return await _to_read(service, await service.get(group_id))
+
+
+@router.post("/{group_id}/summary", response_model=GroupSummaryRead)
+async def summarize_group(
+    group_id: int,
+    payload: GroupSummaryRequest,
+    group_service: GroupService = Depends(get_group_service),
+    chat_service: ChatService = Depends(get_chat_service),
+    session_service: SessionService = Depends(get_session_service),
+) -> GroupSummaryRead:
+    """P1-3：把最近一轮会诊记录交给主顾问，后端生成并解析五段结论。"""
+    await group_service.get(group_id)
+    members = await group_service.member_ids(group_id)
+    if payload.advisor_agent_id not in members:
+        raise AppError("主顾问必须是群成员")
+
+    messages = await group_service.list_messages(group_id)
+    user_indexes = [i for i, m in enumerate(messages) if m.role == "user"]
+    if not user_indexes:
+        raise AppError("还没有可总结的会诊发言")
+    start = user_indexes[-1]
+    names = await group_service.member_names(group_id)
+    entries = [
+        (names.get(int(m.agent_id or 0), "专家"), m.content)
+        for m in messages[start + 1 :]
+        if m.role == "assistant" and m.content.strip()
+    ]
+    if not entries:
+        raise AppError("还没有可总结的会诊发言")
+
+    session = await session_service.create(
+        SessionCreate(agent_id=payload.advisor_agent_id, title="会诊结论")
+    )
+    context = await chat_service.load_context(session_id=session.id)
+    reply = ""
+    sources: list[dict[str, str]] = []
+    message_id = 0
+    async for event, data in chat_service.stream(
+        context=context,
+        message=build_consult_prompt(messages[start].content, entries),
+    ):
+        if event == "done":
+            reply = str(data.get("reply") or "")
+            sources = list(data.get("sources") or [])
+            message_id = int(data.get("user_message_id") or 0)
+    if reply == "":
+        raise AppError("会诊结论生成失败")
+    return GroupSummaryRead(
+        session_id=session.id,
+        message_id=message_id,
+        conclusion=reply,
+        sections=parse_sections(reply),
+        sources=sources,
+    )
+
 
 
 @router.get("/{group_id}/messages", response_model=list[GroupMessageRead])

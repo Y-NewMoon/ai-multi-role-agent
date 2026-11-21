@@ -20,7 +20,6 @@ M6：每条发言附带一段「内心独白」（思考链），采用**交错�
 import json
 import logging
 import re
-import uuid
 
 from langchain_core.messages import AIMessage
 from langgraph.config import get_stream_writer
@@ -201,6 +200,11 @@ async def generate(
     否则走工具模式：`generate_with_tools` 请求，可能只回 tool_calls（不写空 AIMessage）。
     """
     allowed = list(state.get("allowed_skills") or allowed_skills or [])
+    # P1-2：每群条数上限也必须在工具模式下生效；此处统一收敛，避免只有纯文本流式路径
+    # 遵守 reply_max_messages（工具模式曾按图默认 3 条切分）。
+    limit = int(state.get("reply_max_messages") or 0)
+    if limit > 0:
+        max_messages = max(1, limit)
     if skill_registry is not None and allowed:
         result = await _generate_with_tools(
             state,
