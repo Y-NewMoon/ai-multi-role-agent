@@ -85,6 +85,13 @@ class Settings(BaseSettings):
     # 图内工具循环上限（§2.4；达到上限后强制文本收尾）。
     skill_max_tool_rounds: int = 3
 
+    # ===== 招生数据 / 工具（P2-2 / P2-3）=====
+    # 默认关闭：关闭时三个招生工具不下发给模型（available=False），handler 也会拒绝。
+    admission_tools_enabled: bool = False
+    # 冲/稳/保参考分档阈值（相对位次差）；仅参考，不构成录取承诺。
+    admission_plan_chong_ratio: float = 0.15
+    admission_plan_bao_ratio: float = 0.10
+
     # ===== 记忆升级（V2.3 · plan §8）=====
     memory_extract_enabled: bool = True  # 关闭 = 行为退化为 V2.2
     memory_extract_min_chars: int = 8  # 用户文本短于此跳过抽取

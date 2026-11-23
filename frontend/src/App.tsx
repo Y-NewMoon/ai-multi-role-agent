@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import HealthBadge from './components/HealthBadge'
+import type { ProductLine } from './constants/experts'
 import AgentManagePage from './pages/AgentManagePage'
 import ChatPage from './pages/ChatPage'
 import ConsultPage from './pages/ConsultPage'
@@ -15,6 +16,8 @@ export default function App() {
   const [consumerAgentId, setConsumerAgentId] = useState<number | null>(null)
   /** 从咨询入口进入后隐藏后台导航；「重新选择」回到入口。 */
   const [consumer, setConsumer] = useState(true)
+  /** P2-1：产品线（高考 / 考研），入口与群聊按线隔离。 */
+  const [line, setLine] = useState<ProductLine>('gaokao')
 
   function backToConsult() {
     setConsumer(true)
@@ -61,12 +64,15 @@ export default function App() {
       </div>
       {mode === 'consult' && (
         <ConsultPage
+          line={line}
+          onLineChange={setLine}
           onStart={(agentId) => {
             setConsumer(true)
             setConsumerAgentId(agentId)
             setMode('single')
           }}
-          onStartGroup={() => {
+          onStartGroup={(nextLine) => {
+            setLine(nextLine)
             setConsumer(true)
             setConsumerAgentId(null)
             setMode('group')
@@ -76,7 +82,9 @@ export default function App() {
       {mode === 'single' && (
         <ChatPage initialAgentId={consumerAgentId} hideSidebar={consumer} />
       )}
-      {mode === 'group' && <GroupChatPage consumerMode={consumer} />}
+      {mode === 'group' && (
+        <GroupChatPage consumerMode={consumer} presetLine={line} />
+      )}
       {mode === 'lore' && <LorePage />}
       {mode === 'manage' && <AgentManagePage />}
     </div>

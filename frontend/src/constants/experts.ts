@@ -1,9 +1,18 @@
-/** P1-1 消费者薄壳：4 个方向的展示信息（构造样例，不对应真实招生计划）。 */
+/** P1-1 消费者薄壳：4 个高考方向 + 2 个考研方向的展示信息（构造样例，不对应真实招生计划）。 */
 
-export type DirectionKey = 'sport' | 'culture' | 'art' | 'batch'
+export type ProductLine = 'gaokao' | 'kaoyan'
+
+export type DirectionKey =
+  | 'sport'
+  | 'culture'
+  | 'art'
+  | 'batch'
+  | 'kaoyan_select'
+  | 'kaoyan_adjust'
 
 export interface DirectionInfo {
   key: DirectionKey
+  line: ProductLine
   label: string
   emoji: string
   summary: string
@@ -16,6 +25,7 @@ export interface DirectionInfo {
 export const DIRECTIONS: DirectionInfo[] = [
   {
     key: 'sport',
+    line: 'gaokao',
     label: '体育类',
     emoji: '🏃',
     summary: '体育统考、综合分、资格与体检、体育志愿',
@@ -26,6 +36,7 @@ export const DIRECTIONS: DirectionInfo[] = [
   },
   {
     key: 'culture',
+    line: 'gaokao',
     label: '文化类',
     emoji: '📘',
     summary: '普通类批次、投档位次、专业组、调剂征集',
@@ -36,6 +47,7 @@ export const DIRECTIONS: DirectionInfo[] = [
   },
   {
     key: 'art',
+    line: 'gaokao',
     label: '艺术类',
     emoji: '🎨',
     summary: '统考校考、综合分、艺术专业组与征集',
@@ -46,6 +58,7 @@ export const DIRECTIONS: DirectionInfo[] = [
   },
   {
     key: 'batch',
+    line: 'gaokao',
     label: '提前批 / 特殊类型',
     emoji: '🛡️',
     summary: '军校公安、公费师范、定向、政审体检面试',
@@ -55,3 +68,33 @@ export const DIRECTIONS: DirectionInfo[] = [
     majors: ['公费师范', '定向培养', '公安类', '军校类', '强基计划', '综合评价', '高校专项'],
   },
 ]
+
+/** P2-1：考研线独立方向卡，不与高考共用入口与群。 */
+export const KAOYAN_DIRECTIONS: DirectionInfo[] = [
+  {
+    key: 'kaoyan_select',
+    line: 'kaoyan',
+    label: '考研择校',
+    emoji: '🎯',
+    summary: '目标院校、专业匹配、初试科目与备考时间线',
+    agentName: '考研择校顾问',
+    scope: '择校维度、专业与科目匹配、复试信息核验、备考时间线',
+    notScope: '调剂系统操作、高考志愿、录取承诺',
+    majors: ['计算机科学与技术', '软件工程', '电子信息', '应用统计', '新闻传播', '法律（非法学）'],
+  },
+  {
+    key: 'kaoyan_adjust',
+    line: 'kaoyan',
+    label: '考研调剂',
+    emoji: '🔁',
+    summary: '调剂资格、信息筛选、系统流程与材料',
+    agentName: '考研调剂顾问',
+    scope: '调剂基本条件、信息渠道、系统填报、复试与待录取确认',
+    notScope: '择校与初试准备、高考志愿、调剂成功承诺',
+    majors: ['计算机科学与技术', '软件工程', '电子信息', '材料与化工', '资源与环境', '生物与医药'],
+  },
+]
+
+export function directionsOf(line: ProductLine): DirectionInfo[] {
+  return line === 'kaoyan' ? KAOYAN_DIRECTIONS : DIRECTIONS
+}

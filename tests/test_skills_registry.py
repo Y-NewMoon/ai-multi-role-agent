@@ -14,7 +14,19 @@ from app.skills.builtin import build_default_registry
 from app.skills.builtin.web_search import FakeSearchProvider
 from app.skills.registry import SkillRegistry
 
-EXPECTED_TOOLS = ("get_current_time", "roll_dice", "web_search", "set_reminder", "read_lore")
+EXPECTED_TOOLS = (
+    "get_current_time",
+    "roll_dice",
+    "web_search",
+    "set_reminder",
+    "read_lore",
+    # P2-3：默认关闭（available=False），仍注册在表中
+    "lookup_admission",
+    "calc_rank_gap",
+    "build_plan",
+)
+# 默认配置下实际下发的工具（招生工具默认关闭）
+AVAILABLE_TOOLS = EXPECTED_TOOLS[:5]
 
 
 class _Args(BaseModel):
@@ -65,7 +77,7 @@ def test_empty_whitelist_yields_no_tools():
 
 # ---- 内置注册表 ----
 
-def test_build_default_registry_has_five_tools_in_order():
+def test_build_default_registry_has_eight_tools_in_order():
     reg = build_default_registry()
     assert reg.names() == list(EXPECTED_TOOLS)
 
@@ -73,7 +85,7 @@ def test_build_default_registry_has_five_tools_in_order():
 def test_builtin_tool_schemas_are_openai_shaped():
     # V2.4 B-01：web_search 需有可用后端才会下发，这里注入可用的假后端
     reg = build_default_registry(search_provider=FakeSearchProvider())
-    tools = reg.to_openai_tools(list(EXPECTED_TOOLS))
+    tools = reg.to_openai_tools(list(AVAILABLE_TOOLS))
     assert len(tools) == 5
     for tool in tools:
         assert tool["type"] == "function"

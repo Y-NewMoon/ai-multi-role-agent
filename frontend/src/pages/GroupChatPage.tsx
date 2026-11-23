@@ -17,6 +17,7 @@ import {
   type Source,
 } from '../api/client'
 import InputBox from '../components/InputBox'
+import type { ProductLine } from '../constants/experts'
 
 /** 群聊消息：assistant 需带上发言人（同一轮不同角色轮流发言）。 */
 interface GroupMessage {
@@ -44,11 +45,32 @@ function isImageAvatar(avatar: string | null): avatar is string {
 }
 
 interface Props {
-  /** P1-1/P1-2：消费者流程隐藏调试侧栏，并自动进入三专家会诊预设。 */
+  /** P1-1/P1-2：消费者流程隐藏调试侧栏，并自动进入对应产品线的会诊预设。 */
   consumerMode?: boolean
+  /** P2-1：高考 3 人 / 考研 2 人，按线找群或建群，互不混用。 */
+  presetLine?: ProductLine
 }
 
-export default function GroupChatPage({ consumerMode = false }: Props) {
+const PRESETS: Record<
+  ProductLine,
+  { name: string; members: string[]; maxTurns: number }
+> = {
+  gaokao: {
+    name: '体育+文化+批次会诊（构造样例）',
+    members: ['体育类专家', '文化类主顾问', '批次政策专家'],
+    maxTurns: 3,
+  },
+  kaoyan: {
+    name: '考研双顾问会诊（构造样例）',
+    members: ['考研择校顾问', '考研调剂顾问'],
+    maxTurns: 2,
+  },
+}
+
+export default function GroupChatPage({
+  consumerMode = false,
+  presetLine = 'gaokao',
+}: Props) {
   const [agents, setAgents] = useState<Agent[]>([])
   const [groups, setGroups] = useState<Group[]>([])
   const [activeId, setActiveId] = useState<number | null>(null)
@@ -88,19 +110,19 @@ export default function GroupChatPage({ consumerMode = false }: Props) {
           setActiveId(groupList.length > 0 ? groupList[0].id : null)
           return
         }
-        // P1-2 预设：消费者入口直接进入三专家会诊；没有就按 3 轮 / 每人 1 条创建。
-        const preset = groupList.find((g) => g.name.includes('会诊'))
+        // P1-2 / P2-1 预设：按产品线进入对应会诊群；没有就按线创建。
+        const presetSpec = PRESETS[presetLine]
+        const preset = groupList.find((g) => g.name === presetSpec.name)
         if (preset !== undefined) {
           setActiveId(preset.id)
           return
         }
-        const names = ['体育类专家', '文化类主顾问', '批次政策专家']
-        const ids = names
+        const ids = presetSpec.members
           .map((name) => agentList.find((a) => a.name === name)?.id)
           .filter((id): id is number => id !== undefined)
-        if (ids.length === 3) {
-          const created = await createGroup('体育+文化+批次会诊（构造样例）', ids, {
-            max_turns: 3,
+        if (ids.length === presetSpec.members.length) {
+          const created = await createGroup(presetSpec.name, ids, {
+            max_turns: presetSpec.maxTurns,
             reply_max_messages: 1,
           })
           setGroups([created])
@@ -109,7 +131,7 @@ export default function GroupChatPage({ consumerMode = false }: Props) {
       })
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false))
-  }, [consumerMode])
+  }, [consumerMode, presetLine])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'end' })
@@ -166,6 +188,10 @@ export default function GroupChatPage({ consumerMode = false }: Props) {
     setAdvisorId((prev) => {
       if (prev !== null && members.includes(prev)) return prev
       const named = members.map((id) => ({ id, name: nameOf(id) }))
+      if ((activeGroup?.name ?? '').includes('考研')) {
+        const select = named.find((m) => m.name.includes('择校'))
+        if (select !== undefined) return select.id
+      }
       if ((activeGroup?.name ?? '').includes('体育')) {
         const sport = named.find((m) => m.name.includes('体育'))
         if (sport !== undefined) return sport.id

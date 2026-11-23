@@ -3,6 +3,7 @@
 from fastapi import Request
 
 from app.lore.service import LoreService
+from app.services.admission_service import AdmissionService
 from app.services.agent_service import AgentService
 from app.services.chat_service import ChatService
 from app.services.group_service import GroupService
@@ -44,3 +45,8 @@ def get_memory_api_service(request: Request) -> MemoryApiService:
 def get_skill_registry(request: Request) -> SkillRegistry | None:
     """工具注册表（V2.2）；未装配时返回 None（测试替身应用）。"""
     return getattr(request.app.state, "skill_registry", None)
+
+
+def get_admission_service(request: Request) -> AdmissionService:
+    """招生记录查询服务（P2-2）。"""
+    return request.app.state.admission_service

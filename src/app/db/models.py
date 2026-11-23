@@ -263,3 +263,47 @@ class Reminder(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+
+# ===== 招生记录（P2-2：通用表；本期构造样例，后续可导入真实数据）=====
+
+
+class AdmissionRecord(Base):
+    """按省/年/批次/院校/专业/科目记录最低分与最低位次。"""
+
+    __tablename__ = "admission_records"
+    __table_args__ = (
+        CheckConstraint(
+            "year >= 2000 AND year <= 2100", name="ck_admission_records_year"
+        ),
+        CheckConstraint(
+            "min_score >= 0 AND min_score <= 750",
+            name="ck_admission_records_min_score",
+        ),
+        CheckConstraint(
+            "min_rank IS NULL OR min_rank >= 1",
+            name="ck_admission_records_min_rank",
+        ),
+        Index(
+            "ix_admission_records_filter", "province", "year", "batch", "subject"
+        ),
+        Index("ix_admission_records_school_major", "school", "major"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    province: Mapped[str] = mapped_column(String(32), nullable=False)
+    year: Mapped[int] = mapped_column(Integer, nullable=False)
+    batch: Mapped[str] = mapped_column(String(32), nullable=False)
+    school: Mapped[str] = mapped_column(String(128), nullable=False)
+    major: Mapped[str] = mapped_column(String(128), nullable=False)
+    subject: Mapped[str] = mapped_column(
+        String(32), nullable=False, server_default="", default=""
+    )
+    min_score: Mapped[int] = mapped_column(Integer, nullable=False)
+    min_rank: Mapped[int | None] = mapped_column(Integer)
+    # 数据来源（本期固定“构造样例”）；真实接入时填写来源名称，便于追溯与按来源重导
+    source: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_ref: Mapped[str | None] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

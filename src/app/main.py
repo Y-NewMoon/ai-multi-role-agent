@@ -29,6 +29,7 @@ from app.lore.service import LoreService
 from app.memory.store import MemoryStore
 from app.observability.llm import InstrumentedLLM
 from app.observability.trace import TraceStore, configure_trace_store
+from app.services.admission_service import AdmissionService
 from app.services.agent_service import AgentService
 from app.services.chat_service import ChatService
 from app.services.group_service import GroupService
@@ -122,6 +123,8 @@ async def lifespan(app: FastAPI):
 
     engine = create_engine(settings.sqlalchemy_url)
     session_factory = create_session_factory(engine)
+    # P2-2：招生记录查询服务（API 与三个工具共用同一实例）
+    admission_service = AdmissionService(session_factory=session_factory)
 
     memory_store = MemoryStore(store, fact_limit=settings.memory_fact_limit)
     # V2.4：全局信号量 + 超时兜底 + token/成本/trace 聚合（只包装，不改 provider 语义）
@@ -170,13 +173,18 @@ async def lifespan(app: FastAPI):
         embed_concurrency=settings.lore_embed_concurrency,
         gate_enabled=settings.lore_concurrency_gate_enabled,
     )
-    # 5 个内置工具；搜索后端缺 URL/KEY 时 web_search 返回 `unavailable`（不阻塞启动）
+    # 内置工具；搜索后端缺 URL/KEY 时 web_search 返回 `unavailable`（不阻塞启动）
     skill_registry = build_default_registry(
         search_provider=HttpSearchProvider(
             url=settings.web_search_url, api_key=settings.web_search_api_key
         ),
         session_factory=session_factory,
         lore_retriever=lore_tool_retriever,
+        # P2-3：招生工具默认关闭；开启后与 API 共用同一 AdmissionService
+        admission_service=admission_service,
+        admission_tools_enabled=settings.admission_tools_enabled,
+        plan_chong_ratio=settings.admission_plan_chong_ratio,
+        plan_bao_ratio=settings.admission_plan_bao_ratio,
     )
     tool_executor = ToolExecutor(skill_registry, max_tool_rounds=settings.skill_max_tool_rounds)
 
@@ -259,6 +267,7 @@ async def lifespan(app: FastAPI):
     # V2.2：工具注册表（agents API 白名单校验用）与提醒服务（HITL API）
     app.state.skill_registry = skill_registry
     app.state.reminder_service = ReminderService(session_factory=session_factory)
+    app.state.admission_service = admission_service
 
     # V3 M2：本机记忆接口（4 端点）；缓冲从磁盘恢复，坏文件由 buffer 自行隔离
     memory_api_buffer = MemoryApiBuffer(
