@@ -178,6 +178,10 @@ export default function GroupChatPage({
     [groups, activeId],
   )
 
+  /** P2-1 复审 J1：考研群不渲染高考专用的“生成会诊结论”与主顾问选择，避免跨线话术。 */
+  const isKaoyanGroup =
+    presetLine === 'kaoyan' || (activeGroup?.name ?? '').includes('考研')
+
   /** 默认主顾问：体育场景优先体育类专家，其余优先文化类主顾问。 */
   useEffect(() => {
     const members = activeGroup?.agent_ids ?? []
@@ -661,33 +665,37 @@ export default function GroupChatPage({
           )}
           {activeGroup && (
             <div className="chat-actions">
-              <select
-                className="advisor-select"
-                aria-label="会诊主顾问"
-                title="选择负责汇总会诊结论的主顾问"
-                value={advisorId ?? ''}
-                disabled={busy}
-                onChange={(e) => setAdvisorId(Number(e.target.value))}
-              >
-                {activeGroup.agent_ids.map((aid) => (
-                  <option key={aid} value={aid}>
-                    {nameOf(aid)}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="chat-conclude-btn"
-                disabled={!canConclude}
-                title={
-                  canConclude
-                    ? '把本轮会诊记录交给主顾问汇总成结论'
-                    : '先发一个问题，等专家发言后再生成结论'
-                }
-                onClick={() => void handleGenerateConclusion()}
-              >
-                {concluding ? '生成中…' : '生成会诊结论'}
-              </button>
+              {!isKaoyanGroup && (
+                <select
+                  className="advisor-select"
+                  aria-label="会诊主顾问"
+                  title="选择负责汇总会诊结论的主顾问"
+                  value={advisorId ?? ''}
+                  disabled={busy}
+                  onChange={(e) => setAdvisorId(Number(e.target.value))}
+                >
+                  {activeGroup.agent_ids.map((aid) => (
+                    <option key={aid} value={aid}>
+                      {nameOf(aid)}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {!isKaoyanGroup && (
+                <button
+                  type="button"
+                  className="chat-conclude-btn"
+                  disabled={!canConclude}
+                  title={
+                    canConclude
+                      ? '把本轮会诊记录交给主顾问汇总成结论'
+                      : '先发一个问题，等专家发言后再生成结论'
+                  }
+                  onClick={() => void handleGenerateConclusion()}
+                >
+                  {concluding ? '生成中…' : '生成会诊结论'}
+                </button>
+              )}
               <button
                 type="button"
                 className="chat-idle-btn demo-hidden"
@@ -796,7 +804,7 @@ export default function GroupChatPage({
           </div>
         )}
 
-        {(conclusion !== '' || concluding) && (
+        {!isKaoyanGroup && (conclusion !== '' || concluding) && (
           <div className="conclusion-card">
             <div className="conclusion-head">
               <span className="conclusion-title">会诊结论（构造样例）</span>

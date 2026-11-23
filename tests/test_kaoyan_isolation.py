@@ -72,3 +72,17 @@ def test_frontend_exposes_kaoyan_line() -> None:
     for name in KAOYAN_NAMES:
         assert name in experts
         assert name in demo
+
+
+def test_kaoyan_group_hides_gaokao_conclusion_ui() -> None:
+    """复审 J1：考研群不得渲染高考专用的结论按钮、主顾问选择与结论卡。"""
+    page = (ROOT / "frontend" / "src" / "pages" / "GroupChatPage.tsx").read_text(
+        encoding="utf-8"
+    )
+    assert "presetLine === 'kaoyan'" in page
+    assert page.count("!isKaoyanGroup") >= 3
+    # 结论按钮与结论卡都必须在 !isKaoyanGroup 条件下才会渲染
+    button_at = page.index('className="chat-conclude-btn"')
+    assert "!isKaoyanGroup" in page[:button_at]
+    card_at = page.index("会诊结论（构造样例）")
+    assert "!isKaoyanGroup" in page[:card_at]
