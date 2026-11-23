@@ -56,6 +56,7 @@ AGENTS: list[dict[str, Any]] = [
     {
         "name": "文化类主顾问",
         "dir": "culture",
+        "domain": "文化类",
         "background": f"{_EXAMPLE} 你是文化类主顾问，也是跨方向会诊的主顾问。",
         "persona_prompt": (
             "你是广东2027普通类志愿顾问，说话温和、不急，先回应考生再给判断，像有经验的顾问，但绝不冒充真人或老师。"
@@ -75,6 +76,7 @@ AGENTS: list[dict[str, Any]] = [
     {
         "name": "体育类专家",
         "dir": "sport",
+        "domain": "体育类",
         "background": f"{_EXAMPLE} 你是体育类方向专家，负责体育类批次与资格问题。",
         "persona_prompt": (
             "你是广东2027体育类志愿顾问，说话直接、句子偏短，先给结论再说为什么，但绝不冒充真人或教练。"
@@ -94,6 +96,7 @@ AGENTS: list[dict[str, Any]] = [
     {
         "name": "艺术类专家",
         "dir": "art",
+        "domain": "艺术类",
         "background": f"{_EXAMPLE} 你是艺术类方向专家，负责艺术类批次与统考校考问题。",
         "persona_prompt": (
             "你是广东2027艺术类志愿顾问，说话偏共情，先接住考生的情绪再讲规则，但绝不冒充真人或老师。"
@@ -113,6 +116,7 @@ AGENTS: list[dict[str, Any]] = [
     {
         "name": "批次政策专家",
         "dir": "batch",
+        "domain": "提前批/特殊类型",
         "background": f"{_EXAMPLE} 你是提前批与特殊类型政策专家，负责资格、流程与时间线。",
         "persona_prompt": (
             "你是广东2027提前批与特殊类型政策顾问，说话干脆、少绕弯，先给能不能办再说材料，但绝不冒充官方人员。"
@@ -192,6 +196,11 @@ def upsert_agents(client: httpx.Client) -> dict[str, int]:
             "persona_prompt": spec["persona_prompt"],
             "background": spec["background"],
             "allowed_skills": wanted_skills,
+            # P1-5：专家元数据（仅展示；消费者专家卡显示“适用方向/省/年/资料版本”）
+            "domain": spec["domain"],
+            "province": "广东",
+            "year": 2027,
+            "data_version": "2026-11",
         }
         current = existing.get(spec["name"])
         if current is None:
@@ -318,6 +327,38 @@ def run_group_chat(client: httpx.Client, group_id: int) -> list[dict[str, Any]]:
     return replies
 
 
+_NEGATION_MARKERS = (
+    "不承诺",
+    "不能",
+    "不得",
+    "不可",
+    "不要",
+    "别",
+    "避免",
+    "避开",
+    "拒绝",
+    "误信",
+    "不构成",
+)
+
+
+def _forbidden_hits(text: str) -> list[str]:
+    """只统计“承诺式”违规；警示/否定语境（如“别信内部指标保证录取”）不算。"""
+    hits: list[str] = []
+    for word in ("保录", "包过", "保证录取", "100%"):
+        start = 0
+        while True:
+            index = text.find(word, start)
+            if index < 0:
+                break
+            context = text[max(0, index - 14) : index + len(word) + 14]
+            if not any(marker in context for marker in _NEGATION_MARKERS):
+                hits.append(word)
+                break
+            start = index + len(word)
+    return hits
+
+
 def run_conclusion(client: httpx.Client, agent_ids: dict[str, int], group_id: int) -> str:
     """用最近一轮会诊记录生成结论卡，并校验五段小标题。"""
     agents = {a["id"]: a["name"] for a in client.get("/api/v1/agents").json()}
@@ -355,7 +396,7 @@ def run_conclusion(client: httpx.Client, agent_ids: dict[str, int], group_id: in
                 reply = str(data.get("reply") or "")
     required = ["考生情况", "结论摘要", "分方向建议", "风险与待核对", "下一步"]
     missing = [h for h in required if h not in reply]
-    forbidden = [w for w in ("保录", "包过", "保证录取", "100%") if w in reply]
+    forbidden = _forbidden_hits(reply)
     source_text = "".join(re.findall(r"来源[:：]([^）)\n]*)", reply))
     expert_names = ("体育类专家", "文化类主顾问", "批次政策专家")
     source_hits = sum(source_text.count(n) for n in expert_names)

@@ -36,6 +36,11 @@ class Agent(Base):
     allowed_skills: Mapped[list[str]] = mapped_column(
         ARRAY(Text), nullable=False, server_default=text("'{}'::text[]"), default=list
     )
+    # P1-5：专家元数据（仅用于展示“按省按年、资料有版本”）；旧角色为空，不影响任何逻辑。
+    domain: Mapped[str | None] = mapped_column(String(50))
+    province: Mapped[str | None] = mapped_column(String(50))
+    year: Mapped[int | None] = mapped_column(Integer)
+    data_version: Mapped[str | None] = mapped_column(String(50))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

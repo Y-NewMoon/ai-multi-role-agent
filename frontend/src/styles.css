@@ -373,6 +373,18 @@ body {
   border-radius: var(--r-sm);
 }
 
+/* P1-6：每条 AI 发言固定标识，避免“像人”被误解为“真人专家”。 */
+.msg-ai-tag {
+  margin-left: 2px;
+  padding: 0 6px;
+  font-size: 10.5px;
+  line-height: 1.6;
+  color: var(--muted);
+  background: var(--bg-soft, transparent);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+}
+
 /* 「思考」按钮（点开才显示该条发言的内心独白） */
 .msg-think-btn {
   margin-left: 2px;

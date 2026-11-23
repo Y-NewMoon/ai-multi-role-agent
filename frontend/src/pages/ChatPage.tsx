@@ -749,10 +749,16 @@ export default function ChatPage({ initialAgentId = null, hideSidebar = false }:
           />
         )}
 
-        {sources.length > 0 && (
+        {sources.length > 0 ? (
           <div className="sources-bar" title="本轮回复引用的世界书章节">
             来源：{sources.map((s) => s.header_path || s.source_ref).join(' · ')}
           </div>
+        ) : (
+          messages.some((m) => m.role === 'assistant' && m.content.trim() !== '') && (
+            <div className="sources-bar" title="资料库未命中">
+              资料依据：资料不足，建议核对官方文件或转人工
+            </div>
+          )
         )}
 
         {error !== null && <div className="error-bar">{error}</div>}

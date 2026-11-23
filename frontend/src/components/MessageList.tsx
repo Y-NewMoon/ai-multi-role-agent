@@ -52,6 +52,11 @@ export default function MessageList({ messages, agentName, avatar, onRecall }: P
                   <span className="msg-avatar">{agentName.slice(0, 1)}</span>
                 ))}
               <span>{msg.role === 'user' ? '我' : agentName}</span>
+              {msg.role === 'assistant' && (
+                <span className="msg-ai-tag" title="本条内容由 AI 生成，不是真人专家">
+                  AI 生成
+                </span>
+              )}
               {msg.role === 'assistant' && msg.isIdle && (
                 <span className="msg-idle-tag" title="角色自主闲聊（可用「清空闲聊」清除）">
                   闲聊
@@ -61,10 +66,10 @@ export default function MessageList({ messages, agentName, avatar, onRecall }: P
                 <button
                   type="button"
                   className="msg-think-btn"
-                  title="查看这条发言的思考过程"
+                  title="内部推理：默认收起，点击查看"
                   onClick={() => toggleThink(index)}
                 >
-                  {open ? '收起思考' : '思考'}
+                  {open ? '收起推理' : '内部推理'}
                 </button>
               )}
               {msg.role === 'user' && msg.id > 0 && (

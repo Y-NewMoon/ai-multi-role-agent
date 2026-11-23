@@ -12,6 +12,11 @@ class AgentCreate(BaseModel):
     avatar: str | None = Field(default=None, max_length=255)
     # V2.2：工具白名单（契约 §2.8）；空数组 = 不绑任何工具
     allowed_skills: list[str] = Field(default_factory=list)
+    # P1-5：专家元数据（可选；旧角色/旧客户端不传即为空）
+    domain: str | None = Field(default=None, max_length=50)
+    province: str | None = Field(default=None, max_length=50)
+    year: int | None = Field(default=None, ge=2000, le=2100)
+    data_version: str | None = Field(default=None, max_length=50)
 
 
 class AgentUpdate(BaseModel):
@@ -20,6 +25,10 @@ class AgentUpdate(BaseModel):
     background: str | None = None
     avatar: str | None = Field(default=None, max_length=255)
     allowed_skills: list[str] | None = None
+    domain: str | None = Field(default=None, max_length=50)
+    province: str | None = Field(default=None, max_length=50)
+    year: int | None = Field(default=None, ge=2000, le=2100)
+    data_version: str | None = Field(default=None, max_length=50)
 
 
 class AgentRead(BaseModel):
@@ -31,4 +40,8 @@ class AgentRead(BaseModel):
     background: str | None = None
     avatar: str | None = None
     allowed_skills: list[str] = Field(default_factory=list)
+    domain: str | None = None
+    province: str | None = None
+    year: int | None = None
+    data_version: str | None = None
     created_at: datetime

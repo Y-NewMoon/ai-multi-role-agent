@@ -8,6 +8,11 @@ export interface Agent {
   avatar: string | null
   /** V2.2 工具白名单；空数组表示该角色不绑定任何工具。 */
   allowed_skills: string[]
+  /** P1-5 专家元数据：仅用于专家卡展示；旧角色为空。 */
+  domain?: string | null
+  province?: string | null
+  year?: number | null
+  data_version?: string | null
   created_at: string
 }
 
@@ -143,6 +148,11 @@ export interface AgentInput {
   background: string | null
   avatar: string | null
   allowed_skills: string[]
+  /** P1-5 专家元数据（可选；后台创建角色可不填）。 */
+  domain?: string | null
+  province?: string | null
+  year?: number | null
+  data_version?: string | null
 }
 
 export async function createAgent(input: AgentInput): Promise<Agent> {

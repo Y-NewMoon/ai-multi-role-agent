@@ -618,15 +618,17 @@ export default function GroupChatPage({ consumerMode = false }: Props) {
               {activeGroup.agent_ids.map((aid) => (
                 <span key={aid} className="chat-member">
                   {nameOf(aid)}
-                  <button
-                    type="button"
-                    className="chat-member-remove"
-                    disabled={busy}
-                    title={`把「${nameOf(aid)}」移出群聊`}
-                    onClick={() => handleRemoveMember(aid)}
-                  >
-                    ✕
-                  </button>
+                  {!consumerMode && (
+                    <button
+                      type="button"
+                      className="chat-member-remove"
+                      disabled={busy}
+                      title={`把「${nameOf(aid)}」移出群聊`}
+                      onClick={() => handleRemoveMember(aid)}
+                    >
+                      ✕
+                    </button>
+                  )}
                 </span>
               ))}
             </span>
@@ -709,6 +711,11 @@ export default function GroupChatPage({ consumerMode = false }: Props) {
                         <span className="msg-avatar">{m.speakerName.slice(0, 1)}</span>
                       ))}
                     <span>{m.speakerName}</span>
+                    {m.role === 'assistant' && (
+                      <span className="msg-ai-tag" title="本条内容由 AI 生成，不是真人专家">
+                        AI 生成
+                      </span>
+                    )}
                     {m.isIdle && (
                       <span className="msg-idle-tag" title="角色自主闲聊（可用「清空闲聊」清除）">
                         闲聊
@@ -718,10 +725,10 @@ export default function GroupChatPage({ consumerMode = false }: Props) {
                       <button
                         type="button"
                         className="msg-think-btn"
-                        title="查看这条发言的思考过程"
+                        title="内部推理：默认收起，点击查看"
                         onClick={() => toggleThink(m.id)}
                       >
-                        {openThinks.has(m.id) ? '收起思考' : '思考'}
+                        {openThinks.has(m.id) ? '收起推理' : '内部推理'}
                       </button>
                     )}
                     {m.role === 'user' && m.dbId !== null && (
@@ -743,6 +750,14 @@ export default function GroupChatPage({ consumerMode = false }: Props) {
                       来源：{m.sources!.map((s) => s.header_path || s.source_ref).join(' · ')}
                     </div>
                   )}
+                  {consumerMode &&
+                    m.role === 'assistant' &&
+                    m.content.trim() !== '' &&
+                    (m.sources?.length ?? 0) === 0 && (
+                      <div className="msg-sources" title="资料库未命中">
+                        来源：资料不足，建议核对官方文件或转人工
+                      </div>
+                    )}
                   {m.role === 'assistant' && (m.thinking ?? '') !== '' && openThinks.has(m.id) && (
                     <div className="msg-think" title="角色这条发言的内心独白">
                       {m.thinking}

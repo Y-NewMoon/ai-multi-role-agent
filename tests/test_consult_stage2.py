@@ -84,6 +84,9 @@ def test_consult_prompt_requires_majors_and_sources() -> None:
     assert "至少给出 3 个具体专业名称" in prompt
     assert "（来源：体育类专家）" in prompt
     assert "不要承诺录取" in prompt
+    # P1-8：资料不足时明确说“资料不足”，不硬编。
+    assert "资料不足" in prompt
+    assert "转人工" in prompt
 
 
 def test_parse_sections_keeps_five_blocks() -> None:

@@ -119,6 +119,18 @@ export default function ConsultPage({ onStart, onStartGroup }: Props) {
 
               <dl className="expert-meta">
                 <div>
+                  <dt>适用方向</dt>
+                  <dd>{agent?.domain ?? picked.label}</dd>
+                </div>
+                <div>
+                  <dt>适用省 / 年</dt>
+                  <dd>
+                    {agent?.province != null && agent?.year != null
+                      ? `${agent.province} ${agent.year}`
+                      : '—'}
+                  </dd>
+                </div>
+                <div>
                   <dt>管什么</dt>
                   <dd>{picked.scope}</dd>
                 </div>
@@ -133,11 +145,13 @@ export default function ConsultPage({ onStart, onStartGroup }: Props) {
                 <div>
                   <dt>资料版本</dt>
                   <dd>
-                    {versions === null
-                      ? '读取中…'
-                      : versions.version > 0
-                        ? `v${versions.version}`
-                        : '暂无资料'}
+                    {agent?.data_version != null
+                      ? agent.data_version
+                      : versions === null
+                        ? '读取中…'
+                        : versions.version > 0
+                          ? `v${versions.version}`
+                          : '暂无资料'}
                   </dd>
                 </div>
                 <div>

@@ -50,6 +50,10 @@ class AgentService:
                 background=data.background,
                 avatar=data.avatar,
                 allowed_skills=list(data.allowed_skills or []),
+                domain=data.domain,
+                province=data.province,
+                year=data.year,
+                data_version=data.data_version,
             )
             db.add(agent)
             await db.commit()
