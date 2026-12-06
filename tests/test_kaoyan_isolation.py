@@ -84,5 +84,6 @@ def test_kaoyan_group_hides_gaokao_conclusion_ui() -> None:
     # 结论按钮与结论卡都必须在 !isKaoyanGroup 条件下才会渲染
     button_at = page.index('className="chat-conclude-btn"')
     assert "!isKaoyanGroup" in page[:button_at]
-    card_at = page.index("会诊结论（构造样例）")
+    # 用稳定的 class 锚点，避免标题文案调整后测试误报
+    card_at = page.index('className="conclusion-card"')
     assert "!isKaoyanGroup" in page[:card_at]
