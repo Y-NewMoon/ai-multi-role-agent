@@ -1,4 +1,4 @@
-/** P1-1 消费者薄壳：4 个高考方向 + 2 个考研方向的展示信息（构造样例，不对应真实招生计划）。 */
+/** P1-1 消费者薄壳：4 个高考方向 + 2 个考研方向的展示信息（高考为山东 2025–2026 官方投档数据）。 */
 
 export type ProductLine = 'gaokao' | 'kaoyan'
 
@@ -14,7 +14,8 @@ export interface DirectionInfo {
   key: DirectionKey
   line: ProductLine
   label: string
-  emoji: string
+  /** 编辑式版面上的英文小标，仅用于展示，不参与业务逻辑。 */
+  en: string
   summary: string
   agentName: string
   scope: string
@@ -27,7 +28,7 @@ export const DIRECTIONS: DirectionInfo[] = [
     key: 'sport',
     line: 'gaokao',
     label: '体育类',
-    emoji: '🏃',
+    en: 'Sport',
     summary: '体育统考、综合分、资格与体检、体育志愿',
     agentName: '体育类专家',
     scope: '体育类批次、文化与体育双线、综合分口径、资格体检、体育专业组',
@@ -38,7 +39,7 @@ export const DIRECTIONS: DirectionInfo[] = [
     key: 'culture',
     line: 'gaokao',
     label: '文化类',
-    emoji: '📘',
+    en: 'Academic',
     summary: '普通类批次、投档位次、专业组、调剂征集',
     agentName: '文化类主顾问',
     scope: '普通类批次、平行/顺序志愿、院校专业组、选科限制、调剂与征集',
@@ -49,7 +50,7 @@ export const DIRECTIONS: DirectionInfo[] = [
     key: 'art',
     line: 'gaokao',
     label: '艺术类',
-    emoji: '🎨',
+    en: 'Art',
     summary: '统考校考、综合分、艺术专业组与征集',
     agentName: '艺术类专家',
     scope: '艺术类批次、统考与校考、综合分、专业组、征集',
@@ -60,7 +61,7 @@ export const DIRECTIONS: DirectionInfo[] = [
     key: 'batch',
     line: 'gaokao',
     label: '提前批 / 特殊类型',
-    emoji: '🛡️',
+    en: 'Policy',
     summary: '军校公安、公费师范、定向、政审体检面试',
     agentName: '批次政策专家',
     scope: '提前批范围、特殊类型资格、政审体检面试、时间线与材料',
@@ -75,7 +76,7 @@ export const KAOYAN_DIRECTIONS: DirectionInfo[] = [
     key: 'kaoyan_select',
     line: 'kaoyan',
     label: '考研择校',
-    emoji: '🎯',
+    en: 'Select',
     summary: '目标院校、专业匹配、初试科目与备考时间线',
     agentName: '考研择校顾问',
     scope: '择校维度、专业与科目匹配、复试信息核验、备考时间线',
@@ -86,7 +87,7 @@ export const KAOYAN_DIRECTIONS: DirectionInfo[] = [
     key: 'kaoyan_adjust',
     line: 'kaoyan',
     label: '考研调剂',
-    emoji: '🔁',
+    en: 'Adjust',
     summary: '调剂资格、信息筛选、系统流程与材料',
     agentName: '考研调剂顾问',
     scope: '调剂基本条件、信息渠道、系统填报、复试与待录取确认',

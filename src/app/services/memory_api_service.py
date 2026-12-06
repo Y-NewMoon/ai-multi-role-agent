@@ -346,6 +346,9 @@ class MemoryApiService:
                 w_importance=self._settings.memory_w_importance,
                 halflife_days=self._settings.memory_recency_halflife_days,
                 overscan=self._settings.memory_recall_overscan,
+                sudden_count=self._settings.memory_sudden_count,
+                sudden_rate=self._settings.memory_sudden_rate,
+                sudden_min_age_days=self._settings.memory_sudden_min_age_days,
                 now=clock.now(),
                 debug=True,
             )
@@ -361,6 +364,9 @@ class MemoryApiService:
             "profile": result.get("user_profile") or {},
             "boundaries": [],
             "facts": [_fact_view(f) for f in (result.get("recalled_facts") or [])],
+            # 2026-11-24：top-8 之外偶尔"突然想起"的旧事，桥渲染成【忽然想起来的】；
+            # 与 facts 分开传，桥才能给出"这是回忆、不是现状"的口气约束。
+            "just_remembered": [_fact_view(f) for f in (result.get("sudden_facts") or [])],
             "l2": result.get("l2_portrait") or "",
             "memories": result.get("recalled_memories") or [],
             "summary": result.get("summary") or "",

@@ -20,6 +20,8 @@ export interface Session {
   id: number
   agent_id: number
   title: string | null
+  /** R3：agent = 跨会话共享记忆；session = 本会话独立记忆。 */
+  memory_scope?: string
   created_at: string
 }
 
@@ -194,12 +196,20 @@ export async function uploadAvatar(file: File): Promise<string> {
   return body.url
 }
 
-export async function createSession(agentId: number, title?: string): Promise<Session> {
+export async function createSession(
+  agentId: number,
+  title?: string,
+  memoryScope: 'agent' | 'session' = 'agent',
+): Promise<Session> {
   return request<Session>(
     await fetch(`${BASE}/sessions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ agent_id: agentId, title: title ?? null }),
+      body: JSON.stringify({
+        agent_id: agentId,
+        title: title ?? null,
+        memory_scope: memoryScope,
+      }),
     }),
   )
 }
@@ -218,6 +228,14 @@ export async function updateSession(sessionId: number, title: string | null): Pr
 /** 删除会话：仅清理该会话的消息/checkpoint/摘要，角色与跨会话记忆保留。 */
 export async function deleteSession(sessionId: number): Promise<void> {
   await requestVoid(await fetch(`${BASE}/sessions/${sessionId}`, { method: 'DELETE' }))
+}
+
+/** 清空会话：消息、提醒、摘要与会话级记忆一并清除，保留会话本身。返回被移除的消息 id。 */
+export async function clearSession(sessionId: number): Promise<number[]> {
+  const body = await request<{ removed_message_ids: number[] }>(
+    await fetch(`${BASE}/sessions/${sessionId}/clear`, { method: 'POST' }),
+  )
+  return body.removed_message_ids
 }
 
 /** 某角色的全部会话（按 id 升序）。 */

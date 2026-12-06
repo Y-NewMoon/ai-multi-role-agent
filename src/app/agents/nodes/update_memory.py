@@ -76,6 +76,8 @@ async def update_memory(
     l2_max_chars: int = 300,
 ) -> dict:
     agent_id = state["agent_id"]
+    # R3：session 范围会话写入独立 memory_key；群聊/后台缺省回退角色级。
+    memory_key = state.get("memory_key") or agent_id
     session_id = state["session_id"]
     messages = list(state.get("messages", []))
     is_idle = bool(state.get("idle_scope"))
@@ -96,7 +98,7 @@ async def update_memory(
     human = _last_human(messages)
     user_text = str(human.content).strip() if human is not None else ""
     if not is_idle and user_text:
-        await memory_store.put(agent_id, user_text, role="user")
+        await memory_store.put(memory_key, user_text, role="user")
 
     replies = [str(r).strip() for r in (state.get("replies") or [])]
     replies = [r for r in replies if r]
@@ -105,7 +107,7 @@ async def update_memory(
         if last_ai is not None and str(last_ai.content).strip():
             replies = [str(last_ai.content).strip()]
     for content in replies:
-        await memory_store.put(agent_id, content, role="assistant")
+        await memory_store.put(memory_key, content, role="assistant")
 
     # 2) V2.3：回复后抽取事实 + profile（失败 fail-open，不阻断回复）
     if (
@@ -116,7 +118,7 @@ async def update_memory(
         and replies
     ):
         try:
-            current_profile = await memory_store.get_profile(agent_id)
+            current_profile = await memory_store.get_profile(memory_key)
             extraction = await extract(
                 llm,
                 user_text,
@@ -132,14 +134,14 @@ async def update_memory(
                 turn_id = f"{session_tag}:{_round_count(messages)}"
                 await record_facts(
                     memory_store,
-                    agent_id,
+                    memory_key,
                     extraction,
                     source_message_id=getattr(human, "id", None),
                     turn_id=turn_id,
                     mode=fact_mode,
                 )
                 if profile_enabled and extraction.profile:
-                    await update_profile(memory_store, agent_id, extraction.profile)
+                    await update_profile(memory_store, memory_key, extraction.profile)
         except Exception as exc:  # noqa: BLE001 - 记忆是增强项，不能成为可用性风险（D8）
             logger.exception("事实抽取/写入失败（agent=%s）：%s", agent_id, exc)
 
@@ -154,19 +156,19 @@ async def update_memory(
         old_chunk = _old_rounds(messages, chunk_rounds)
         # 阻止式：摘要输入剔除自主闲聊消息（闲聊永不被并入摘要），但裁剪窗口仍包含它们。
         summarize_input = [m for m in old_chunk if not _is_idle_message(m)]
-        existing = await memory_store.get_summary(agent_id, session_id)
+        existing = await memory_store.get_summary(memory_key, session_id)
         summary_text = await summarize(llm, summarize_input, existing_summary=existing)
         if not summary_text:
             return {}
 
-        await memory_store.put_summary(agent_id, session_id, summary_text)
+        await memory_store.put_summary(memory_key, session_id, summary_text)
 
         # 4) V2.3：L1 滚动合并成功 → L2 计数 +1，达到阈值则重合成（失败不归零、不阻断）
         if l2_enabled:
             try:
                 await maybe_update_l2(
                     memory_store,
-                    agent_id,
+                    memory_key,
                     llm,
                     current_l1=summary_text,
                     every_merges=l2_every_merges,

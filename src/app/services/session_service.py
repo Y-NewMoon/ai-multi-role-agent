@@ -12,10 +12,17 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errors import NotFoundError
-from app.db.models import Agent, Message
+from app.db.models import Agent, Message, Reminder
 from app.db.models import Session as ChatSession
 from app.memory.store import MemoryStore
 from app.schemas.session import SessionCreate, SessionUpdate
+
+
+def _memory_key(session: ChatSession) -> str:
+    """R3：会话的记忆命名空间键；session 范围按会话隔离，否则角色级共享。"""
+    if (session.memory_scope or "agent") == "session":
+        return f"{session.agent_id}:s{session.id}"
+    return str(session.agent_id)
 
 
 class SessionService:
@@ -59,7 +66,11 @@ class SessionService:
         async with self._session_factory() as db:
             if await db.get(Agent, data.agent_id) is None:
                 raise NotFoundError(f"agent {data.agent_id} 不存在")
-            session = ChatSession(agent_id=data.agent_id, title=data.title)
+            session = ChatSession(
+                agent_id=data.agent_id,
+                title=data.title,
+                memory_scope=data.memory_scope,
+            )
             db.add(session)
             await db.commit()
             await db.refresh(session)
@@ -77,17 +88,60 @@ class SessionService:
             return session
 
     async def delete(self, session_id: int) -> None:
-        """删除会话：删该会话 messages + checkpoint thread + 滚动摘要（保留角色与语义记忆）。"""
+        """删除会话：删该会话 messages + checkpoint thread + 滚动摘要。
+
+        R3：session 范围会话额外清空其独立记忆命名空间；agent 范围保留角色级记忆。
+        """
         async with self._session_factory() as db:
             session = await db.get(ChatSession, session_id)
             if session is None:
                 raise NotFoundError(f"session {session_id} 不存在")
             agent_id = session.agent_id
+            memory_key = _memory_key(session)
+            scoped = (session.memory_scope or "agent") == "session"
 
+            await db.execute(delete(Reminder).where(Reminder.session_id == session_id))
             await db.execute(delete(Message).where(Message.session_id == session_id))
             await db.execute(delete(ChatSession).where(ChatSession.id == session_id))
             await db.commit()
 
         # 业务表已落库；以下为尽力清理
         await self._checkpointer.adelete_thread(f"{session_id}:{agent_id}")
-        await self._memory_store.delete_summary(agent_id, session_id)
+        await self._memory_store.delete_summary(memory_key, session_id)
+        if scoped:
+            await self._memory_store.delete_all(memory_key)
+
+    async def clear(self, session_id: int) -> list[int]:
+        """清空会话内容（保留会话行）：消息、提醒、checkpoint、摘要与会话级记忆。
+
+        返回被删除的消息 id；重复调用幂等。
+        """
+        async with self._session_factory() as db:
+            session = await db.get(ChatSession, session_id)
+            if session is None:
+                raise NotFoundError(f"session {session_id} 不存在")
+            agent_id = session.agent_id
+            memory_key = _memory_key(session)
+            scoped = (session.memory_scope or "agent") == "session"
+
+            removed = list(
+                (
+                    await db.execute(
+                        select(Message.id)
+                        .where(Message.session_id == session_id)
+                        .order_by(Message.id)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            await db.execute(delete(Reminder).where(Reminder.session_id == session_id))
+            await db.execute(delete(Message).where(Message.session_id == session_id))
+            await db.commit()
+
+        # 业务表已落库；以下为尽力清理（失败只留孤儿数据，不影响已清空的界面）
+        await self._checkpointer.adelete_thread(f"{session_id}:{agent_id}")
+        await self._memory_store.delete_summary(memory_key, session_id)
+        if scoped:
+            await self._memory_store.delete_all(memory_key)
+        return removed

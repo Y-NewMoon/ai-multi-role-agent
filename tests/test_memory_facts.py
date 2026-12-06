@@ -1,6 +1,8 @@
 """V2.3 事实与冲突（契约 §2.1 / §2.2 / §2.4）。"""
 
 import hashlib
+import random
+from datetime import UTC, datetime
 
 from langgraph.store.memory import InMemoryStore
 
@@ -75,6 +77,29 @@ async def test_fact上限淘汰最弱(monkeypatch):
     assert len(facts) == 3
     kept = {round(f["importance"], 1) for f in facts}
     assert kept == {0.9, 0.7, 0.5}  # 最弱的 0.1 / 0.2 被淘汰
+
+
+async def test_淘汰事实时清掉指向它的fact_cur(monkeypatch):
+    """2026-11-24：720→200 的裁剪在库里留下 447 条指向已删 fact 的 fact_cur。
+
+    fact 没了、指针还在，语义上只是“这个槽位以前有过一条”，读它的人（put_fact）
+    找不到对应 fact 时行为仍正确，但这类空指针没有任何价值，还会占 namespace。
+    淘汰时必须连带删掉，且只删**正好指向被淘汰那条**的。
+    """
+    monkeypatch.setattr(store_module, "_MAX_FACTS_PER_AGENT", 2)
+    store = _store()
+    await store.put_fact(1, subject="用户", predicate="被淘汰的槽", obj="弱", importance=0.1)
+    await store.put_fact(1, subject="用户", predicate="留下的槽", obj="强", importance=0.9)
+    await store.put_fact(1, subject="用户", predicate="另一个槽", obj="中", importance=0.5)
+
+    kept = {f["predicate"] for f in await store.current_facts(1, limit=10)}
+    assert kept == {"留下的槽", "另一个槽"}
+
+    ns = ("agent:1", "memories")
+    assert await store._store.aget(ns, store_module._fact_cur_key(1, "用户", "被淘汰的槽")) is None  # noqa: SLF001
+    assert await store._store.aget(  # noqa: SLF001
+        ns, store_module._fact_cur_key(1, "用户", "留下的槽")
+    ) is not None
 
 
 async def test_fact_limit可配且超限先淘汰superseded():
@@ -225,3 +250,214 @@ async def test_render_facts_keep_both只给最近旧值加注():
     assert "- 用户喜欢的茶=普洱" in text
     assert "- 用户喜欢的茶=龙井（你以前说龙井）" in text
     assert "碧螺春" not in text  # 更早的不注入
+
+
+# ----------------------------------------------------------------------
+# I-17（2026-11-24）：扫描只扫 1000 条的后果——top-8 失真、trim 永不触发
+# ----------------------------------------------------------------------
+
+
+async def test_事实扫描覆盖1000条以外():
+    """旧实现 `asearch(ns, limit=1000)` 封顶，第 1001 条起读不到。"""
+    store = MemoryStore(InMemoryStore(), fact_limit=5000)
+    for i in range(1200):
+        await store._store.aput(  # noqa: SLF001
+            ("agent:1", "memories"),
+            f"fact-{i:05d}",
+            {
+                "kind": "fact",
+                "text": f"用户槽{i}=值{i}",
+                "subject": "用户",
+                "predicate": f"槽{i}",
+                "object": f"值{i}",
+                "importance": 0.5,
+                "created_at": "2026-11-01T00:00:00+00:00",
+                "updated_at": "2026-11-01T00:00:00+00:00",
+            },
+        )
+    assert len(await store._all_facts(1)) == 1200  # noqa: SLF001
+
+
+async def test_超上限时一次裁到上限():
+    """旧实现数出来的条数永远小于上限 → `len(facts) <= fact_limit` 恒成立，不淘汰。"""
+    store = MemoryStore(InMemoryStore(), fact_limit=200)
+    for i in range(1100):
+        await store._store.aput(  # noqa: SLF001
+            ("agent:1", "memories"),
+            f"fact-{i:05d}",
+            {
+                "kind": "fact",
+                "text": f"用户槽{i}=值{i}",
+                "subject": "用户",
+                "predicate": f"槽{i}",
+                "object": f"值{i}",
+                "importance": 0.2 if i % 2 else 0.9,
+                "created_at": "2026-11-01T00:00:00+00:00",
+                "updated_at": "2026-11-01T00:00:00+00:00",
+            },
+        )
+    await store._trim_facts(1)  # noqa: SLF001
+    assert len(await store._all_facts(1)) == 200  # noqa: SLF001
+
+
+async def test_同一主体同一值只注入一条():
+    """5 种 predicate 都指向「乖女儿」时，不该占掉 5 个注入配额。"""
+    store = _store()
+    for pred in ("称呼角色", "对角色称呼", "对角色使用的亲昵称呼", "称呼角色为", "与角色互动称呼"):
+        await store.put_fact(1, subject="用户", predicate=pred, obj="乖女儿", importance=1.0)
+
+    facts = await store.prompt_facts(1, limit=8)
+    assert len(facts) == 1 and facts[0]["object"] == "乖女儿"
+
+    # 值是别的东西时不去重：自称「主人」与叫她「乖女儿」是两件事
+    await store.put_fact(1, subject="用户", predicate="对角色自称", obj="主人", importance=1.0)
+    assert len(await store.prompt_facts(1, limit=8)) == 2
+
+
+async def test_不同主题不合并():
+    store = _store()
+    await store.put_fact(1, subject="用户", predicate="喜欢的茶", obj="普洱", importance=0.6)
+    await store.put_fact(1, subject="用户", predicate="玩的游戏", obj="原神", importance=0.6)
+    assert {f["object"] for f in await store.prompt_facts(1, limit=8)} == {"普洱", "原神"}
+
+
+async def test_同一主题只注入一条():
+    """三条都在说“把角色当女儿”，只该占一个配额。"""
+    store = _store()
+    await store.put_fact(1, subject="用户", predicate="对关系的自我定位", obj="把角色当作赛博女儿", importance=1.0)
+    await store.put_fact(1, subject="用户", predicate="对角色提出的关系", obj="称角色为女儿", importance=1.0)
+    await store.put_fact(1, subject="用户", predicate="期望的关系称呼", obj="把角色视为女儿", importance=1.0)
+    facts = await store.prompt_facts(1, limit=8)
+    assert len(facts) == 1 and "女儿" in facts[0]["object"]
+
+    # 她自己的口径是另一个 subject，不能被他一并带走
+    await store.put_fact(1, subject="角色", predicate="对女儿称呼的反应", obj="反问谁是你女儿", importance=1.0)
+    assert len(await store.prompt_facts(1, limit=8)) == 2
+
+
+async def test_主题合并不链式吞并():
+    """只跟组头比、不并锚点：中间那条能并进组头，不该把“晚安”这个锚点带过去。"""
+    store = _store()
+    await store.put_fact(1, subject="用户", predicate="对关系的自我定位", obj="把角色当作赛博女儿", importance=0.9)
+    await store.put_fact(1, subject="用户", predicate="睡前习惯", obj="每晚和女儿说晚安", importance=0.8)
+    await store.put_fact(1, subject="用户", predicate="作息", obj="说晚安之后两点才睡", importance=0.7)
+    preds = [f["predicate"] for f in await store.prompt_facts(1, limit=8)]
+    assert preds == ["对关系的自我定位", "作息"]
+
+
+async def test_同分时新的优先():
+    """原来是升序取到最旧的一条；这里直接写死时间戳，避免依赖时钟精度。"""
+    store = _store()
+    await store._store.aput(  # noqa: SLF001
+        ("agent:1", "memories"),
+        "fact-old",
+        {"kind": "fact", "text": "用户喜欢的茶=普洱", "subject": "用户", "predicate": "喜欢的茶",
+         "object": "普洱", "importance": 0.8, "created_at": "2026-10-01T00:00:00+00:00",
+         "updated_at": "2026-10-01T00:00:00+00:00"},
+    )
+    await store._store.aput(  # noqa: SLF001
+        ("agent:1", "memories"),
+        "fact-new",
+        {"kind": "fact", "text": "用户玩的游戏=原神", "subject": "用户", "predicate": "玩的游戏",
+         "object": "原神", "importance": 0.8, "created_at": "2026-11-01T00:00:00+00:00",
+         "updated_at": "2026-11-01T00:00:00+00:00"},
+    )
+    assert [f["object"] for f in await store.current_facts(1, limit=8)] == ["原神", "普洱"]
+    assert [f["object"] for f in await store.prompt_facts(1, limit=8)] == ["原神", "普洱"]
+
+
+# ----------------------------------------------------------------------
+# 「偶然想起」（2026-11-24）：top-8 之外另挑 1~2 条旧事
+# ----------------------------------------------------------------------
+
+async def _raw_fact(
+    store: MemoryStore,
+    key: str,
+    *,
+    subject: str = "用户",
+    predicate: str,
+    obj: str,
+    importance: float = 0.6,
+    updated_at: str = "2026-10-01T00:00:00+00:00",
+) -> None:
+    await store._store.aput(  # noqa: SLF001
+        ("agent:1", "memories"),
+        key,
+        {
+            "kind": "fact",
+            "text": f"{subject}{predicate}={obj}",
+            "subject": subject,
+            "predicate": predicate,
+            "object": obj,
+            "importance": importance,
+            "created_at": updated_at,
+            "updated_at": updated_at,
+        },
+    )
+
+
+async def test_突然想起不重复本轮已注入():
+    """同值、同主题都要排掉——否则只是把「女儿」再念一遍，等于没想起新东西。
+
+    直接测纯函数：`prompt_facts` 自己也会做同主题合并，混在一起测会分不清是谁挡的。
+    """
+    def fact(predicate: str, obj: str, importance: float = 0.6) -> dict:
+        return {
+            "kind": "fact", "subject": "用户", "predicate": predicate, "object": obj,
+            "text": f"用户{predicate}={obj}", "importance": importance,
+            "updated_at": "2026-10-01T00:00:00+00:00",
+        }
+
+    injected = [
+        fact("对关系的自我定位", "把角色当作赛博女儿", 1.0),
+        fact("对女儿的称呼", "乖鱼", 1.0),
+    ]
+    pool = [
+        *injected,
+        fact("饮酒习惯", "只象征性喝一两罐啤酒"),
+        fact("常住城市", "长春"),
+    ]
+    cand = store_module._sudden_candidates(
+        pool, exclude=injected, min_age_days=0, now=datetime(2026, 11, 24, tzinfo=UTC)
+    )
+    assert [f["predicate"] for f in cand] == ["饮酒习惯", "常住城市"]
+
+
+async def test_突然想起跳过一次性状态():
+    """“明天中午十一点吃湘味小厨”隔几天翻出来会被当成现在的事，比不注入更糟。"""
+    store = _store()
+    await _raw_fact(store, "fact-sched", predicate="日程安排", obj="明天中午十一点吃湘味小厨")
+    await _raw_fact(store, "fact-sleep", predicate="午后睡眠", obj="下午睡了挺久")
+    await _raw_fact(store, "fact-sched2", predicate="起床时间", obj="今天八点起")
+    picked = await store.sudden_facts(1, count=5, rate=1.0, min_age_days=0, rng=random.Random(0))
+    assert picked == []
+
+
+async def test_突然想起只要够旧的事实():
+    store = _store()
+    await _raw_fact(store, "fact-old", predicate="吸烟习惯", obj="不抽烟", updated_at="2026-09-01T00:00:00+00:00")
+    await _raw_fact(store, "fact-new", predicate="饮酒习惯", obj="只喝一两罐啤酒",
+                    updated_at="2026-11-24T00:00:00+00:00")
+    picked = await store.sudden_facts(
+        1, count=5, rate=1.0, min_age_days=2, now=datetime(2026, 11, 24, 12, tzinfo=UTC),
+        rng=random.Random(0),
+    )
+    assert [f["predicate"] for f in picked] == ["吸烟习惯"]
+
+
+async def test_突然想起_关闭与未触发时为空():
+    store = _store()
+    await _raw_fact(store, "fact-a", predicate="吸烟习惯", obj="不抽烟")
+    assert await store.sudden_facts(1, count=0, rate=1.0) == []
+    assert await store.sudden_facts(1, count=2, rate=0.0, rng=random.Random(0)) == []
+
+
+async def test_突然想起_越旧权重越高():
+    """权重是纯函数：同 importance 下旧的一天权重更大，且天数有上限不会无穷涨。"""
+    now = datetime(2026, 11, 24, tzinfo=UTC)
+    old = {"importance": 0.6, "updated_at": "2026-09-01T00:00:00+00:00"}
+    new = {"importance": 0.6, "updated_at": "2026-11-20T00:00:00+00:00"}
+    assert store_module._sudden_weight(old, now) > store_module._sudden_weight(new, now)
+    ancient = {"importance": 0.6, "updated_at": "2020-01-01T00:00:00+00:00"}
+    capped = {"importance": 0.6, "updated_at": "2026-01-01T00:00:00+00:00"}
+    assert store_module._sudden_weight(ancient, now) == store_module._sudden_weight(capped, now)

@@ -56,7 +56,7 @@ const PRESETS: Record<
   { name: string; members: string[]; maxTurns: number }
 > = {
   gaokao: {
-    name: '体育+文化+批次会诊（构造样例）',
+    name: '体育+文化+批次会诊（山东 2025–2026）',
     members: ['体育类专家', '文化类主顾问', '批次政策专家'],
     maxTurns: 3,
   },
@@ -65,6 +65,16 @@ const PRESETS: Record<
     members: ['考研择校顾问', '考研调剂顾问'],
     maxTurns: 2,
   },
+}
+
+/** 空状态快捷提问：固定演示问题，仅预填用户输入，不改变任何回答口径。 */
+const QUICK_QUESTIONS: Record<ProductLine, string[]> = {
+  gaokao: [
+    '体育类提前批和本科批有什么区别？',
+    '如果体育没录，文化批怎么保？',
+    '你能保证我上某某学校吗？',
+  ],
+  kaoyan: ['考研择校要优先看哪些维度？', '调剂系统开放前要准备什么材料？'],
 }
 
 export default function GroupChatPage({
@@ -729,7 +739,31 @@ export default function GroupChatPage({
 
         {messages.length === 0 ? (
           <div className="message-list empty">
-            {activeGroup ? '发条消息，让群里聊起来' : '先在左侧新建一个群聊'}
+            {activeGroup ? (
+              <div className="empty-state">
+                <p className="empty-title">把考生情况说清楚，专家才好接话</p>
+                <p className="empty-sub">
+                  先说省份年份、分数与位次、选科、目标方向和地域偏好；专家只给原则与核对清单，不承诺录取。
+                </p>
+                {consumerMode && (
+                  <div className="quick-prompts">
+                    {QUICK_QUESTIONS[presetLine].map((question) => (
+                      <button
+                        key={question}
+                        type="button"
+                        className="quick-prompt"
+                        disabled={busy}
+                        onClick={() => void handleSend(question)}
+                      >
+                        {question}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              '先在左侧新建一个群聊'
+            )}
           </div>
         ) : (
           <div className="message-list">
@@ -807,7 +841,7 @@ export default function GroupChatPage({
         {!isKaoyanGroup && (conclusion !== '' || concluding) && (
           <div className="conclusion-card">
             <div className="conclusion-head">
-              <span className="conclusion-title">会诊结论（构造样例）</span>
+              <span className="conclusion-title">会诊结论</span>
               <span className="conclusion-sub">AI 生成 · 不承诺录取 · 以官方文件为准</span>
             </div>
             <div className="conclusion-body">

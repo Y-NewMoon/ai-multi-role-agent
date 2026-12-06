@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   cancelReminder,
   clearIdle,
+  clearSession,
   confirmReminder,
   createSession,
   deleteSession,
@@ -43,6 +44,18 @@ const REMINDER_STATUS_LABEL: Record<string, string> = {
   cancelled: '已取消',
   fired: '已触发',
 }
+
+/** 消费者会话条展示名：优先用户标题，否则用编号。 */
+function sessionLabel(session: Session): string {
+  return session.title?.trim() ? session.title : `对话 #${session.id}`
+}
+
+/** 消费者入口的空状态快捷提问：只作为用户输入的预填，不绕过任何话术边界。 */
+const SINGLE_QUICK_PROMPTS = [
+  '这个方向最常见的误区是什么？',
+  '我需要提前准备哪些材料？',
+  '资料库里没有的内容，你会怎么回答？',
+]
 
 /**
  * 单人对话页（V2.6 前端补齐）：
@@ -232,7 +245,8 @@ export default function ChatPage({ initialAgentId = null, hideSidebar = false }:
     setError(null)
     setSessionBusy(true)
     try {
-      const created = await createSession(activeAgentId)
+      // R3：消费者端每个对话独立记忆，避免多孩子/多轮咨询互相串味。
+      const created = await createSession(activeAgentId, undefined, hideSidebar ? 'session' : 'agent')
       loadedSessionRef.current = created.id
       setSessions((prev) => [...prev, created])
       setActiveSessionId(created.id)
@@ -309,6 +323,31 @@ export default function ChatPage({ initialAgentId = null, hideSidebar = false }:
     }
   }
 
+  /** 清空当前对话：消息、提醒、摘要与会话级记忆一起清掉，保留对话本身。 */
+  async function handleClearConversation() {
+    if (activeSessionId === null || streaming || sessionBusy) return
+    const name = activeSession === null ? `对话 #${activeSessionId}` : sessionLabel(activeSession)
+    if (
+      !window.confirm(
+        `清空「${name}」？\n本对话的全部消息、摘要和记忆会被删除，其他对话不受影响；该操作不可恢复。`,
+      )
+    )
+      return
+    setError(null)
+    setSessionBusy(true)
+    try {
+      await clearSession(activeSessionId)
+      setMessages([])
+      setSources([])
+      setReminders([])
+      loadedSessionRef.current = activeSessionId
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setSessionBusy(false)
+    }
+  }
+
   /** 追加一段文本到最后一条 assistant 气泡。 */
   function appendAssistant(text: string) {
     setMessages((prev) => {
@@ -328,7 +367,7 @@ export default function ChatPage({ initialAgentId = null, hideSidebar = false }:
   /** 确保有会话可用：本地已有则复用，否则新建并写入会话列表。 */
   async function ensureSession(agentId: number): Promise<number> {
     if (activeSessionId !== null) return activeSessionId
-    const created = await createSession(agentId)
+    const created = await createSession(agentId, undefined, hideSidebar ? 'session' : 'agent')
     loadedSessionRef.current = created.id
     setSessions((prev) => [...prev, created])
     setActiveSessionId(created.id)
@@ -683,7 +722,7 @@ export default function ChatPage({ initialAgentId = null, hideSidebar = false }:
           <span className="chat-title">{activeAgent?.name ?? '请选择角色'}</span>
           {activeAgent && (
             <span className="chat-sub">
-              {activeSession !== null && (
+              {!hideSidebar && activeSession !== null && (
                 <span className="chat-session-tag">
                   {activeSession.title?.trim() ? activeSession.title : `会话 #${activeSession.id}`}
                 </span>
@@ -734,11 +773,141 @@ export default function ChatPage({ initialAgentId = null, hideSidebar = false }:
           )}
         </header>
 
+        {hideSidebar && activeAgent !== null && (
+          <div className="session-strip" aria-label="对话列表">
+            <div className="session-chips" role="tablist" aria-label="切换对话">
+              {sessions.map((session) => (
+                <button
+                  key={session.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={session.id === activeSessionId}
+                  className={session.id === activeSessionId ? 'session-chip active' : 'session-chip'}
+                  disabled={streaming}
+                  onClick={() => selectSession(session.id)}
+                >
+                  {sessionLabel(session)}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="session-chip session-chip-new"
+                disabled={streaming || sessionBusy}
+                onClick={() => void handleNewSession()}
+              >
+                ＋ 新对话
+              </button>
+            </div>
+
+            {renamingId !== null ? (
+              <div className="session-rename-inline">
+                <input
+                  className="session-rename"
+                  autoFocus
+                  maxLength={255}
+                  aria-label="对话名称"
+                  value={renameText}
+                  disabled={sessionBusy}
+                  onChange={(e) => setRenameText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      void commitRename()
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault()
+                      cancelRenameRef.current = true
+                      e.currentTarget.blur()
+                    }
+                  }}
+                  onBlur={() => {
+                    if (cancelRenameRef.current) {
+                      cancelRename()
+                      return
+                    }
+                    void commitRename()
+                  }}
+                />
+                <button
+                  type="button"
+                  className="strip-btn"
+                  disabled={sessionBusy}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => void commitRename()}
+                >
+                  保存
+                </button>
+                <button
+                  type="button"
+                  className="strip-btn"
+                  disabled={sessionBusy}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={cancelRename}
+                >
+                  取消
+                </button>
+              </div>
+            ) : (
+              activeSession !== null && (
+                <div className="session-strip-actions">
+                  <button
+                    type="button"
+                    className="strip-btn"
+                    disabled={streaming || sessionBusy}
+                    onClick={() => startRename(activeSession)}
+                  >
+                    重命名
+                  </button>
+                  <button
+                    type="button"
+                    className="strip-btn"
+                    disabled={streaming || sessionBusy}
+                    onClick={() => void handleClearConversation()}
+                  >
+                    清空对话
+                  </button>
+                  <button
+                    type="button"
+                    className="strip-btn danger"
+                    disabled={streaming || sessionBusy}
+                    onClick={() => void handleDeleteSession(activeSession)}
+                  >
+                    删除
+                  </button>
+                </div>
+              )
+            )}
+          </div>
+        )}
+
         {threadLoading ? (
           <div className="message-list empty">加载对话中…</div>
         ) : activeSessionId === null ? (
           <div className="message-list empty">
             {activeAgent === null ? '请选择左侧角色' : '该角色还没有会话，发条消息即可开始'}
+          </div>
+        ) : messages.length === 0 ? (
+          <div className="message-list empty">
+            <div className="empty-state">
+              <p className="empty-title">从一句具体的问题开始</p>
+              <p className="empty-sub">
+                说说分数、位次、选科和目标方向，专家只按本域资料回答；资料不足会直接说明。
+              </p>
+              {hideSidebar && (
+                <div className="quick-prompts">
+                  {SINGLE_QUICK_PROMPTS.map((question) => (
+                    <button
+                      key={question}
+                      type="button"
+                      className="quick-prompt"
+                      disabled={streaming}
+                      onClick={() => void handleSend(question)}
+                    >
+                      {question}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         ) : (
           <MessageList

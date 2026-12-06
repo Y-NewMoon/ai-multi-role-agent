@@ -9,7 +9,9 @@ from pydantic import BaseModel, Field
 from app.skills.base import BaseSkill, ToolContext, ToolResult
 
 ADMISSION_DISCLAIMER = (
-    "数据为构造样例，仅用于演示查询链路；不构成录取承诺，请以省考试院/高校当年官方文件为准。"
+    "数据来自山东省教育招生考试院公开投档表与一分一段表；文化类最低分按位次换算，"
+    "体育/艺术类为官方综合分，2026 年分专业计划数为 2025 参考值。"
+    "不构成录取承诺，请以官方当年文件为准。"
 )
 
 
@@ -34,6 +36,7 @@ def row_to_dict(row) -> dict:  # noqa: ANN001
         "subject": row.subject,
         "min_score": row.min_score,
         "min_rank": row.min_rank,
+        "admission_count": getattr(row, "admission_count", None),
         "source": row.source,
         "source_ref": row.source_ref,
     }
@@ -76,10 +79,12 @@ def make_lookup_admission_skill(service=None, *, enabled: bool = False) -> BaseS
 
     return BaseSkill(
         name="lookup_admission",
-        description="按省份/年份/批次/科目/院校/专业查询招生记录的最低分与最低位次（构造样例）",
+        description=(
+            "按省份/年份/批次/院校/专业查询招生记录的最低分、最低位次与计划数（山东 2025–2026 真实数据）"
+        ),
         when_to_use=(
-            "用户询问某省某年某批次/院校/专业的最低分或最低位次时使用；"
-            "查不到就明确说没有，不要编造分数或位次"
+            "用户询问某省某年某批次/院校/专业的最低分、最低位次或计划数时使用；"
+            "先查库再回答，查不到就明确说没有，不要编造分数或位次"
         ),
         parameters=LookupAdmissionArgs,
         handler=handler,

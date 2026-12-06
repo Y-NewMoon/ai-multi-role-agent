@@ -86,8 +86,8 @@ class Settings(BaseSettings):
     skill_max_tool_rounds: int = 3
 
     # ===== 招生数据 / 工具（P2-2 / P2-3）=====
-    # 默认关闭：关闭时三个招生工具不下发给模型（available=False），handler 也会拒绝。
-    admission_tools_enabled: bool = False
+    # 默认开启：山东 2025/2026 真实投档数据已入库，专家需按条件查分/位次。
+    admission_tools_enabled: bool = True
     # 冲/稳/保参考分档阈值（相对位次差）；仅参考，不构成录取承诺。
     admission_plan_chong_ratio: float = 0.15
     admission_plan_bao_ratio: float = 0.10
@@ -111,13 +111,17 @@ class Settings(BaseSettings):
     memory_l2_every_merges: int = 3  # 每 N 次 L1 合并重合成一次 L2（≈N×10 轮）
     memory_l2_max_chars: int = 300
     memory_recall_limit: int = 5  # 语义记忆召回条数（原写死在 retrieve_memory）
+    # 「偶然想起」：每轮从 top-N 之外另挑 1~N 条旧事，模仿人突然想起某事（2026-11-24）
+    memory_sudden_count: int = 2  # 每轮最多几条；0 = 关掉这条通道
+    memory_sudden_rate: float = 0.5  # 本轮触发的概率（1.0 = 每轮都想起来，会变成新的固定节目）
+    memory_sudden_min_age_days: float = 2.0  # 至少这么久没更新过才算"旧事"
 
     # ===== 可观测（V2.4 · §2.11）=====
     trace_enabled: bool = True
     trace_dir: str = "data/traces"
     trace_sample_rate: float = 1.0  # 0~1
     trace_max_field_chars: int = 200
-    trace_memory_stats: bool = False  # C-03 观察：true 时每轮多一次 asearch(limit=1000)
+    trace_memory_stats: bool = False  # C-03 观察：true 时每轮多一次全量分页扫描（≈380ms）
     prompt_version: str = "v3"
     # V3 M1：冻结时钟（仅评测/测试用；未设置走真实时间，见 app/core/clock.py）
     eval_fixed_now: str | None = None

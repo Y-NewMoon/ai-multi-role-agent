@@ -52,6 +52,8 @@ class ChatContext:
     agent_name: str
     persona_prompt: str
     background: str
+    # R3：记忆范围。agent = 同角色跨会话共享；session = 本会话独立命名空间。
+    memory_scope: str = "agent"
     # V2.2：本角色工具白名单（Agent.allowed_skills）；空 = 不绑工具（契约 §2.4）
     allowed_skills: tuple[str, ...] = ()
 
@@ -59,6 +61,13 @@ class ChatContext:
     def thread_id(self) -> str:
         """接缝 1：thread_id 必须含 agent_id，不得使用裸 session_id。"""
         return f"{self.session_id}:{self.agent_id}"
+
+    @property
+    def memory_key(self) -> str:
+        """记忆命名空间键：session 范围按会话隔离，否则沿用角色级共享。"""
+        if self.memory_scope == "session":
+            return f"{self.agent_id}:s{self.session_id}"
+        return str(self.agent_id)
 
 
 # 回滚任务的强引用集合：shield 后外层若被取消，任务仍在后台执行，
@@ -166,6 +175,7 @@ class ChatService:
                 agent_name=agent.name,
                 persona_prompt=agent.persona_prompt,
                 background=agent.background or "",
+                memory_scope=session.memory_scope or "agent",
                 allowed_skills=tuple(agent.allowed_skills or ()),
             )
 
@@ -198,6 +208,7 @@ class ChatService:
             ],
             "agent_id": context.agent_id,
             "session_id": context.session_id,
+            "memory_key": context.memory_key,
             "agent_name": context.agent_name,
             "persona_prompt": context.persona_prompt,
             "background": context.background,
@@ -223,6 +234,7 @@ class ChatService:
             "messages": [],
             "agent_id": context.agent_id,
             "session_id": context.session_id,
+            "memory_key": context.memory_key,
             "agent_name": context.agent_name,
             "persona_prompt": context.persona_prompt,
             "background": context.background,
@@ -606,7 +618,7 @@ class ChatService:
             # 业务表已落库；以下为尽力清理记忆与工作记忆（失败不回滚，仅留孤儿数据）
             targets = {r.content for r in rows}
             for content in targets:
-                await self._memory_store.delete(context.agent_id, content)
+                await self._memory_store.delete(context.memory_key, content)
             await remove_thread_messages(self._graph, context.thread_id, targets)
             return removed
 
@@ -654,9 +666,9 @@ class ChatService:
 
             # 业务表已落库；以下为尽力清理记忆与工作记忆（失败不回滚，仅留孤儿数据）
             targets = {target.content}
-            await self._memory_store.delete(context.agent_id, target.content)
+            await self._memory_store.delete(context.memory_key, target.content)
             for reply in replies:
-                await self._memory_store.delete(context.agent_id, reply.content)
+                await self._memory_store.delete(context.memory_key, reply.content)
                 targets.add(reply.content)
             await remove_thread_messages(self._graph, context.thread_id, targets)
             return removed

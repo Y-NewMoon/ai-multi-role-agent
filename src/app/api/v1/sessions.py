@@ -49,6 +49,15 @@ async def clear_session_idle(
     return RecallResult(removed_message_ids=removed)
 
 
+@router.post("/{session_id}/clear", response_model=RecallResult)
+async def clear_session(
+    session_id: int, service: SessionService = Depends(get_session_service)
+) -> RecallResult:
+    """清空会话：消息、提醒、checkpoint、摘要与会话级记忆一并清除，保留会话本身。"""
+    removed = await service.clear(session_id)
+    return RecallResult(removed_message_ids=removed)
+
+
 @router.post("", response_model=SessionRead, status_code=status.HTTP_201_CREATED)
 async def create_session(
     payload: SessionCreate, service: SessionService = Depends(get_session_service)

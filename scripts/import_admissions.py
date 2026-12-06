@@ -67,6 +67,16 @@ def parse_row(row: dict[str, str], line_no: int, default_source: str) -> dict:
         if min_rank < 1:
             raise ValueError(f"第 {line_no} 行 min_rank 必须 ≥1")
 
+    raw_count = (row.get("admission_count") or "").strip()
+    admission_count: int | None = None
+    if raw_count:
+        try:
+            admission_count = int(raw_count)
+        except ValueError as exc:
+            raise ValueError(f"第 {line_no} 行 admission_count 不是整数") from exc
+        if admission_count < 0:
+            raise ValueError(f"第 {line_no} 行 admission_count 不能为负")
+
     return {
         "province": province,
         "year": year,
@@ -76,6 +86,7 @@ def parse_row(row: dict[str, str], line_no: int, default_source: str) -> dict:
         "subject": subject,
         "min_score": min_score,
         "min_rank": min_rank,
+        "admission_count": admission_count,
         "source": (row.get("source") or "").strip() or default_source,
         "source_ref": (row.get("source_ref") or "").strip() or None,
     }

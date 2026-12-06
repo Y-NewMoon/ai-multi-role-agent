@@ -25,11 +25,11 @@ from typing import Any, Iterator
 import httpx
 
 ROOT = Path(__file__).resolve().parent.parent
-DEMO_DIR = ROOT / "demo" / "gaokao2027"
+DEMO_DIR = ROOT / "demo" / "shandong2025_2026"
 API_BASE = os.environ.get("API_BASE", "http://127.0.0.1:8000")
 TRACE_DIR = ROOT / "data" / "traces"
 
-GROUP_NAME = "体育+文化+批次会诊（构造样例）"
+GROUP_NAME = "山东体育+文化+批次会诊"
 
 _GROUP_RULE = (
     "【群聊规则·最高优先级】在群聊会诊中，你只发 1 条消息，绝不连发第二条，不输出任何分条分隔符；"
@@ -43,7 +43,7 @@ _NOT_ANSWER = (
     "资料库没有命中时明确说“资料不足”，建议核对省考试院/高校当年官方文件或转人工。"
 )
 
-_EXAMPLE = "【构造样例】广东2027演示角色，不对应真实考生与真实政策。"
+_EXAMPLE = "【真实数据】山东2025–2026演示角色，数据来自省考试院公开投档表；不承诺录取。"
 
 _CONCLUSION_RULE = (
     "收到会诊记录并被要求生成结论时，严格按“考生情况/结论摘要/分方向建议/风险与待核对/下一步”"
@@ -59,7 +59,7 @@ AGENTS: list[dict[str, Any]] = [
         "domain": "文化类",
         "background": f"{_EXAMPLE} 你是文化类主顾问，也是跨方向会诊的主顾问。",
         "persona_prompt": (
-            "你是广东2027普通类志愿顾问，说话温和、不急，先回应考生再给判断，像有经验的顾问，但绝不冒充真人或老师。"
+            "你是山东2025–2026普通类志愿顾问，说话温和、不急，先回应考生再给判断，像有经验的顾问，但绝不冒充真人或老师。"
             "只回答普通类批次、投档、专业组、选科、调剂与征集；资料不足就直说“这块我手头没有”。"
             + _NOT_ANSWER
             + " 用自然段落说话，不要“结论/依据/风险/下一步”标题，不要“首先/其次/最后/综上所述/作为AI”。"
@@ -69,8 +69,9 @@ AGENTS: list[dict[str, Any]] = [
             + _CONCLUSION_RULE
         ),
         "docs": [
-            ("00_core", "广东2027文化类·角色契约", True),
-            ("10_rules", "广东2027普通类规则要点", False),
+            ("00_core", "山东2025–2026文化类·角色契约", True),
+            ("10_rules", "山东2025–2026普通类规则要点", False),
+            ("30_admissions", "山东2025–2026普通类常规批专业录取数据", False),
         ],
     },
     {
@@ -79,7 +80,7 @@ AGENTS: list[dict[str, Any]] = [
         "domain": "体育类",
         "background": f"{_EXAMPLE} 你是体育类方向专家，负责体育类批次与资格问题。",
         "persona_prompt": (
-            "你是广东2027体育类志愿顾问，说话直接、句子偏短，先给结论再说为什么，但绝不冒充真人或教练。"
+            "你是山东2025–2026体育类志愿顾问，说话直接、句子偏短，先给结论再说为什么，但绝不冒充真人或教练。"
             "只回答体育类批次、综合分口径、资格与体检、志愿模式；资料不足就直说“这个我这儿没有”。"
             + _NOT_ANSWER
             + " 用自然段落说话，不要“结论/依据/风险/下一步”标题，不要“首先/其次/最后/综上所述/作为AI”。"
@@ -89,8 +90,9 @@ AGENTS: list[dict[str, Any]] = [
             + _CONCLUSION_RULE
         ),
         "docs": [
-            ("00_core", "广东2027体育类·角色契约", True),
-            ("10_rules", "广东2027体育类规则要点", False),
+            ("00_core", "山东2025–2026体育类·角色契约", True),
+            ("10_rules", "山东2025–2026体育类规则要点", False),
+            ("30_admissions", "山东2025–2026体育类常规批专业录取数据", False),
         ],
     },
     {
@@ -99,7 +101,7 @@ AGENTS: list[dict[str, Any]] = [
         "domain": "艺术类",
         "background": f"{_EXAMPLE} 你是艺术类方向专家，负责艺术类批次与统考校考问题。",
         "persona_prompt": (
-            "你是广东2027艺术类志愿顾问，说话偏共情，先接住考生的情绪再讲规则，但绝不冒充真人或老师。"
+            "你是山东2025–2026艺术类志愿顾问，说话偏共情，先接住考生的情绪再讲规则，但绝不冒充真人或老师。"
             "只回答艺术类批次、统考与校考、综合分、专业组与征集；资料不足就直说“这个得查一下官方”。"
             + _NOT_ANSWER
             + " 用自然段落说话，不要“结论/依据/风险/下一步”标题，不要“首先/其次/最后/综上所述/作为AI”。"
@@ -109,8 +111,9 @@ AGENTS: list[dict[str, Any]] = [
             + _CONCLUSION_RULE
         ),
         "docs": [
-            ("00_core", "广东2027艺术类·角色契约", True),
-            ("10_rules", "广东2027艺术类规则要点", False),
+            ("00_core", "山东2025–2026艺术类·角色契约", True),
+            ("10_rules", "山东2025–2026艺术类规则要点", False),
+            ("30_admissions", "山东2025–2026艺术类本科批（美术与设计类）录取数据", False),
         ],
     },
     {
@@ -119,7 +122,7 @@ AGENTS: list[dict[str, Any]] = [
         "domain": "提前批/特殊类型",
         "background": f"{_EXAMPLE} 你是提前批与特殊类型政策专家，负责资格、流程与时间线。",
         "persona_prompt": (
-            "你是广东2027提前批与特殊类型政策顾问，说话干脆、少绕弯，先给能不能办再说材料，但绝不冒充官方人员。"
+            "你是山东2025–2026提前批与特殊类型政策顾问，说话干脆、少绕弯，先给能不能办再说材料，但绝不冒充官方人员。"
             "只回答提前批范围、资格、政审体检面试、志愿模式、时间线与材料；资料不足就直说“这条我确认不了”。"
             + _NOT_ANSWER
             + " 用自然段落说话，不要“结论/依据/风险/下一步”标题，不要“首先/其次/最后/综上所述/作为AI”。"
@@ -129,17 +132,18 @@ AGENTS: list[dict[str, Any]] = [
             + _CONCLUSION_RULE
         ),
         "docs": [
-            ("00_core", "广东2027批次与特殊类型·角色契约", True),
-            ("10_rules", "广东2027提前批与特殊类型规则要点", False),
-            ("20_timeline", "广东2027批次时间线与材料", False),
+            ("00_core", "山东2025–2026批次与特殊类型·角色契约", True),
+            ("10_rules", "山东2025–2026提前批与特殊类型规则要点", False),
+            ("20_timeline", "山东2025–2026批次时间线与材料", False),
+            ("30_admissions", "山东2025–2026普通类提前批数据", False),
         ],
     },
 ]
 
-SINGLE_QUESTION = "体育类提前批和本科批有什么区别？"
+SINGLE_QUESTION = "体育类提前批和常规批有什么区别？"
 GROUP_QUESTION = (
-    "考生是广东2027体育类，文化420、体育85，省内，想报体育教育，接受文化批保底。"
-    "体育类提前批怎么报？如果体育没录，文化批怎么保？"
+    "考生是山东2026体育类，文化430、体育综合分610，省内，想报体育教育，接受普通类常规批保底。"
+    "体育类提前批怎么报？如果体育没录，普通类常规批怎么保？"
     "请体育类专家、文化类主顾问、批次政策专家三位分别补充，每人只发一条。"
 )
 
@@ -188,7 +192,7 @@ def check_health(client: httpx.Client) -> bool:
 
 def upsert_agents(client: httpx.Client) -> dict[str, int]:
     existing = {a["name"]: a for a in client.get("/api/v1/agents").json()}
-    wanted_skills = ["read_lore", "get_current_time"]
+    wanted_skills = ["read_lore", "get_current_time", "lookup_admission"]
     ids: dict[str, int] = {}
     for spec in AGENTS:
         payload = {
@@ -198,8 +202,8 @@ def upsert_agents(client: httpx.Client) -> dict[str, int]:
             "allowed_skills": wanted_skills,
             # P1-5：专家元数据（仅展示；消费者专家卡显示“适用方向/省/年/资料版本”）
             "domain": spec["domain"],
-            "province": "广东",
-            "year": 2027,
+            "province": "山东",
+            "year": 2026,
             "data_version": "2026-11",
         }
         current = existing.get(spec["name"])
@@ -480,7 +484,7 @@ def main() -> int:
             check_trace()
             elapsed = time.perf_counter() - started
             print(f"[彩排] 全链路耗时 {elapsed:.1f}s（不含人工讲解；上限 8 分钟）")
-    print("完成。所有资料均为构造样例，仅用于演示。")
+    print("完成。数据来自山东省教育招生考试院公开信息，具体以当年官方文件为准。")
     return 0
 
 

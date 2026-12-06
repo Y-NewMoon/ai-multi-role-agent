@@ -45,6 +45,25 @@ async def test_same_content_written_twice_is_single_entry():
     assert await store.search(1) == ["同一句话"]
 
 
+async def test_复读同句不改发言人也不刷新创建时间():
+    """他把旧话发出来、她原样复读一遍，落库不能把 role 从 user 改成 assistant。
+
+    2026-11-26：「不是 是我自己怎么叫 因为我只吃两顿」被他 11-21 说过，
+    她 11-26 原样复读后发现记忆里只剩 assistant 版本，等于这句话"变成她说的"了。
+    """
+    store = MemoryStore(InMemoryStore())
+    await store.put(1, "宿舍里暖和 到宿舍再吃", role="user", created_at="2026-11-24T08:52:00+00:00")
+    await store.put(1, "宿舍里暖和 到宿舍再吃", role="assistant")
+
+    ns = memory_namespace(1)
+    item = await store._store.aget(ns, _memory_key(1, "宿舍里暖和 到宿舍再吃"))  # noqa: SLF001
+    assert item is not None
+    assert item.value["role"] == "user"
+    assert item.value["echoed_by"] == "assistant"
+    assert item.value["created_at"] == "2026-11-24T08:52:00+00:00"
+    assert await store.search(1) == ["宿舍里暖和 到宿舍再吃"]
+
+
 async def test_summary_roundtrip_is_scoped_by_session():
     store = MemoryStore(InMemoryStore())
     await store.put_summary(1, 7, "会话7的摘要")

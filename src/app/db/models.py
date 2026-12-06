@@ -56,6 +56,10 @@ class Session(Base):
     user_id: Mapped[str | None] = mapped_column(String(64))
     agent_id: Mapped[int] = mapped_column(ForeignKey("agents.id"), nullable=False)
     title: Mapped[str | None] = mapped_column(String(255))
+    # R3：记忆范围。agent = 同角色跨会话共享（旧行为）；session = 本会话独立命名空间。
+    memory_scope: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default=text("'agent'"), default="agent"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -284,6 +288,10 @@ class AdmissionRecord(Base):
             "min_rank IS NULL OR min_rank >= 1",
             name="ck_admission_records_min_rank",
         ),
+        CheckConstraint(
+            "admission_count IS NULL OR admission_count >= 0",
+            name="ck_admission_records_admission_count",
+        ),
         Index(
             "ix_admission_records_filter", "province", "year", "batch", "subject"
         ),
@@ -301,6 +309,8 @@ class AdmissionRecord(Base):
     )
     min_score: Mapped[int] = mapped_column(Integer, nullable=False)
     min_rank: Mapped[int | None] = mapped_column(Integer)
+    # 计划/录取人数；部分年份官方未公布分专业计划，允许为空。
+    admission_count: Mapped[int | None] = mapped_column(Integer)
     # 数据来源（本期固定“构造样例”）；真实接入时填写来源名称，便于追溯与按来源重导
     source: Mapped[str] = mapped_column(String(64), nullable=False)
     source_ref: Mapped[str | None] = mapped_column(String(255))

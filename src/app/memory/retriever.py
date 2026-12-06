@@ -81,7 +81,7 @@ async def retrieve_weighted(
 
     - 过滤顺序：kind → 群聊他人发言 → superseded（见 `MemoryStore.search_scored`）；
     - 排序：score 降序 → updated_at 降序 → key 升序（确定性）；
-    - `query is None` → 退化为 `current_facts` + 最近记忆（不含加权）；
+    - `query is None` → 退化为 `prompt_facts` + 最近记忆（不含加权）；
     - `memory_weighted_recall=false` 时调用方传 `w_cosine=1`、其余 0，标注规则不变。
     - `debug_out`（M2）：查询非空时填 `{"pool": 候选数, "top": 前 5 条加权}`；
       `query is None` 时填 `{"pool": 0, "top": []}`；默认 None 不产生任何额外行为。
@@ -89,7 +89,7 @@ async def retrieve_weighted(
     if query is None:
         if debug_out is not None:
             debug_out.update({"pool": 0, "top": []})
-        facts = await memory_store.current_facts(agent_id, limit=limit)
+        facts = await memory_store.prompt_facts(agent_id, limit=limit)
         out = [str(f.get("text") or "") for f in facts if f.get("text")]
         for text in await memory_store.search(agent_id, query=None, limit=limit):
             if text not in out:

@@ -94,6 +94,16 @@ def test_prompt要求场合区分():
     assert "私聊与群聊是同一段关系" in L2_PROMPT
 
 
+def test_prompt限定只留三类且允许删旧内容():
+    """2026-11-24：一次性事件（十六进制/抽卡/换手机）不该长期驻留在 L2。"""
+    from app.prompts.l2_summary import L2_PROMPT
+
+    assert "只留三类" in L2_PROMPT
+    assert "一次性的事不进档案" in L2_PROMPT
+    assert "可以删掉" in L2_PROMPT  # 否则「不要从头重写」会把噪声永久钉住
+    assert "不要换一种口吻整段重写" in L2_PROMPT
+
+
 async def test_计数与L2按agent隔离():
     store, llm = _store(), FakeLLM()
     await maybe_update_l2(store, 1, llm, current_l1="L1", every_merges=3)

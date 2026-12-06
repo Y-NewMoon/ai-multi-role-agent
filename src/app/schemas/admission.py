@@ -15,6 +15,7 @@ class AdmissionRecordOut(BaseModel):
     subject: str
     min_score: int
     min_rank: int | None = None
+    admission_count: int | None = None
     source: str
     source_ref: str | None = None
 

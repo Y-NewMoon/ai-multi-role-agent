@@ -42,6 +42,10 @@ class FakeStore:
     async def current_facts(self, agent_id, *, limit=20):
         return self.facts[:limit]
 
+    async def prompt_facts(self, agent_id, *, limit=8):
+        """与真实实现同签名；这里不做合并，测试只关心“facts 会进召回”。"""
+        return self.facts[:limit]
+
     async def search(self, agent_id, query=None, limit=5):
         return [i["text"] for i in self.items[:limit]]
 

@@ -1,6 +1,7 @@
 """会话 DTO（M3：CRUD）。"""
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -8,6 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field
 class SessionCreate(BaseModel):
     agent_id: int
     title: str | None = Field(default=None, max_length=255)
+    # R3：agent = 同角色跨会话共享（后台默认）；session = 本会话独立记忆（消费者端使用）。
+    memory_scope: Literal["agent", "session"] = "agent"
 
 
 class SessionUpdate(BaseModel):
@@ -20,6 +23,7 @@ class SessionRead(BaseModel):
     id: int
     agent_id: int
     title: str | None = None
+    memory_scope: str = "agent"
     created_at: datetime
 
 

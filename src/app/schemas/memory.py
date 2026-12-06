@@ -66,6 +66,9 @@ class ContextResponse(BaseModel):
     profile: dict[str, str] = Field(default_factory=dict)
     boundaries: list[Any] = Field(default_factory=list)
     facts: list[FactView] = Field(default_factory=list)
+    # 2026-11-24：top-8 之外偶尔"突然想起来"的旧事（可能为空）。单独一段传，
+    # 桥才能用"你之前不是说…"的口气渲染，不跟 facts 混在一起。
+    just_remembered: list[FactView] = Field(default_factory=list)
     l2: str = ""
     memories: list[str] = Field(default_factory=list)
     summary: str = ""

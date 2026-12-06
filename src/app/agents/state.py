@@ -19,6 +19,8 @@ class RolePlayState(TypedDict, total=False):
     # —— 服务层预取的档案（图内只读）——
     agent_id: int
     session_id: int | str  # 群聊传入 f"g{group_session_id}"，用于摘要 key 前缀（ADR-0004 §3.6）
+    # R3：记忆命名空间键；session 范围会话为 "agent_id:s{id}"，群聊/后台缺省回退 agent_id。
+    memory_key: str
     agent_name: str
     persona_prompt: str
     background: str
